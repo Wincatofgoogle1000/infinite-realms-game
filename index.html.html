@@ -1,2060 +1,2146 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>星靈覺醒：3D 幻獸倖存者 (AetherBonk 3D)</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Orbitron:wght@600;800&display=swap');
-    body {
-      font-family: 'Noto Sans TC', sans-serif;
-      background-color: #090d16;
-      color: #f8fafc;
-      overflow: hidden;
-      user-select: none;
-      touch-action: none;
-    }
-    .font-cyber { font-family: 'Orbitron', sans-serif; }
-    .stripe-cta {
-      background: repeating-linear-gradient(
-        -45deg,
-        #ef4444,
-        #ef4444 12px,
-        #dc2626 12px,
-        #dc2626 24px
-      );
-    }
-    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
-    .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
-    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }
-  </style>
-</head>
-<body class="w-screen h-screen relative overflow-hidden bg-slate-950">
+<html lang="zh-Hant" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>互動式城市模擬器 & 3D 城市飛行</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
+      /* 自訂捲軸提升質感 */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: rgba(15, 23, 42, 0.5);
+        border-radius: 9999px;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(71, 85, 105, 0.7);
+        border-radius: 9999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(100, 116, 139, 0.9);
+      }
+      /* 地塊微動畫 */
+      .tile-btn {
+        transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease, border-color 0.15s ease;
+      }
+      .tile-btn:hover {
+        transform: translateY(-1px) scale(1.04);
+        z-index: 10;
+      }
+      .tile-btn:active {
+        transform: scale(0.96);
+      }
+      #game3d-canvas-container canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+    </style>
+  </head>
+  <body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+    <!-- 系統提示氣泡容器（取代 alert） -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-[70] flex flex-col gap-2 pointer-events-none max-w-sm"></div>
 
-  <!-- 3D 舞台容器 -->
-  <div id="three-container" class="fixed inset-0 z-0 pointer-events-none"></div>
-
-  <!-- 頂部狀態列 -->
-  <header id="top-hud" class="fixed top-0 inset-x-0 z-20 px-3 py-2 bg-slate-950/85 backdrop-blur-md border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-    <div class="flex items-center gap-2">
-      <div class="w-9 h-9 rounded-full bg-gradient-to-br from-amber-400 to-rose-600 flex items-center justify-center font-black text-slate-950 border border-white/30">
-        <i class="fa-solid fa-sparkles"></i>
-      </div>
-      <div>
-        <div id="hud-account-name" class="font-bold text-white leading-tight">訪客訓練家</div>
-        <div id="hud-account-status" class="text-[11px] text-emerald-400">本地存檔已就緒</div>
-      </div>
-    </div>
-
-    <!-- 六種星幣 -->
-    <div class="flex flex-wrap items-center gap-1.5 bg-slate-900/90 px-2.5 py-1 rounded-xl border border-slate-700/80 text-[11px] font-bold">
-      <span class="text-slate-300">1★ <strong id="coin-c1" class="text-white">0</strong></span>
-      <span class="text-sky-300">2★ <strong id="coin-c2" class="text-sky-200">0</strong></span>
-      <span class="text-emerald-300">3★ <strong id="coin-c3" class="text-emerald-200">0</strong></span>
-      <span class="text-amber-300">4★ <strong id="coin-c4" class="text-amber-200">0</strong></span>
-      <span class="text-fuchsia-300">5★ <strong id="coin-c5" class="text-fuchsia-200">0</strong></span>
-      <span class="text-rose-400">五亡★ <strong id="coin-c6" class="text-rose-200">0</strong></span>
-    </div>
-
-    <!-- 模式與功能快捷 -->
-    <div class="flex items-center gap-1.5">
-      <button id="btn-open-auth" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-cyan-300">
-        <i class="fa-solid fa-user-lock mr-1"></i><span data-i18n="account">帳號</span>
-      </button>
-      <button id="btn-open-catwar" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 border border-amber-300/50 font-bold text-white">
-        <i class="fa-solid fa-cat mr-1"></i><span data-i18n="catwar">貓喵大作戰</span>
-      </button>
-      <button id="btn-open-settings" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 font-bold text-slate-200">
-        <i class="fa-solid fa-gear mr-1"></i><span data-i18n="settings">設置</span>
-      </button>
-    </div>
-  </header>
-
-  <!-- 大廳主介面 -->
-  <section id="lobby-screen" class="fixed inset-0 z-10 pt-16 pb-3 px-3 sm:px-6 flex flex-col justify-between overflow-y-auto custom-scroll">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 my-auto">
-      <!-- 左側主操作區 -->
-      <div class="lg:col-span-8 flex flex-col gap-3">
-        <div class="flex items-center justify-between bg-slate-900/80 backdrop-blur-md border border-slate-700/80 rounded-2xl px-4 py-2.5">
-          <div>
-            <span class="font-cyber text-lg sm:text-2xl font-extrabold tracking-wider text-amber-300">AETHERBONK 3D</span>
-            <span class="ml-2 text-xs px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-300 font-bold">1,023 幻獸 · 七階基因</span>
-          </div>
-          <div id="lobby-caught-count" class="text-xs sm:text-sm font-bold text-cyan-300">已收服: 1 / 1,023</div>
-        </div>
-
-        <!-- 開始遊戲橫幅 -->
-        <button id="btn-start-journey" class="stripe-cta w-full rounded-2xl p-4 sm:p-5 text-left border-2 border-amber-200/70 shadow-2xl hover:brightness-110 transition flex items-center justify-between">
-          <div>
-            <div class="text-2xl sm:text-3xl font-black text-white drop-shadow" data-i18n="startGame">開始遊戲</div>
-            <div class="text-xs sm:text-sm text-amber-100 font-bold mt-1">挑選聯盟幻獸 → 選擇立體地形與難度 → 展開 3D 生存與捕捉</div>
-          </div>
-          <div class="w-14 h-14 rounded-2xl bg-slate-950/50 border border-white/40 flex items-center justify-center text-3xl text-amber-300">
-            <i class="fa-solid fa-play"></i>
-          </div>
-        </button>
-
-        <!-- 長線遊玩目標與懸賞卡（讓人持續挑戰的理由） -->
-        <div id="retention-quest-banner" class="bg-gradient-to-r from-indigo-950/90 via-slate-900/90 to-amber-950/80 border border-amber-400/40 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div class="space-y-1">
-            <div class="flex items-center gap-2 text-xs font-black text-amber-300">
-              <i class="fa-solid fa-fire-flame-curved"></i>
-              <span>星域遠征目標 · 持續解鎖與進化</span>
+    <div id="app-root" class="min-h-screen flex flex-col">
+      <!-- 頂部導覽與核心指標列 -->
+      <header class="border-b border-slate-800/90 bg-slate-900/85 backdrop-blur-md sticky top-0 z-30 shadow-lg shadow-slate-950/50">
+        <div class="max-w-[1640px] mx-auto px-4 py-3 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500/25 to-teal-500/10 border border-emerald-400/40 flex items-center justify-center text-xl shadow-inner">
+                🏙️
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h1 class="text-base sm:text-lg font-extrabold text-white tracking-tight">互動式城市模擬器</h1>
+                  <span class="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/40 text-[10px] font-bold text-violet-300">
+                    PRO 3D 版
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-400">2D 精細規劃 · 經濟與能源模擬 · 3D 實景穿梭飛行</p>
+              </div>
             </div>
-            <div id="retention-goal-text" class="text-xs sm:text-sm font-bold text-white">
-              收服更多幻獸、晉升單一幻獸基因、挑戰更高難度並推進貓喵大作戰章節
-            </div>
-            <div id="retention-substats" class="text-[11px] text-cyan-300 font-bold"></div>
-          </div>
-          <button id="btn-claim-milestone" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow transition">
-            領取遠征補給
-          </button>
-        </div>
-
-        <!-- 七日活動與星幣兌換列 -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button id="btn-open-events" class="bg-slate-900/85 hover:bg-slate-800/90 border border-amber-500/40 rounded-2xl p-3.5 text-left transition">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-amber-300"><i class="fa-solid fa-calendar-star mr-1.5"></i>七日星靈活動</span>
-              <span id="event-progress-badge" class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200">第1天</span>
-            </div>
-            <p class="text-xs text-slate-300 mt-1">完成每日指定目標後領取星幣與基因材料（未達標不可領取）。</p>
-          </button>
-
-          <button id="btn-open-exchange" class="bg-slate-900/85 hover:bg-slate-800/90 border border-cyan-500/40 rounded-2xl p-3.5 text-left transition">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-cyan-300"><i class="fa-solid fa-coins mr-1.5"></i>星幣熔爐兌換</span>
-              <span class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200">1★ ～ 五亡★</span>
-            </div>
-            <p class="text-xs text-slate-300 mt-1">將低階星幣合成高階星幣，或兌換稀有「五亡星幣」提升單一幻獸基因。</p>
-          </button>
-        </div>
-
-        <!-- 實用化功能卡片：聯盟、研究所、成就、戰隊、配置 -->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-          <button id="card-league" class="bg-slate-900/85 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 text-center transition">
-            <i class="fa-solid fa-users text-xl text-rose-400 mb-1"></i>
-            <div class="text-xs font-bold">聯盟與基因</div>
-          </button>
-          <button id="card-lab" class="bg-slate-900/85 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 text-center transition">
-            <i class="fa-solid fa-flask text-xl text-cyan-400 mb-1"></i>
-            <div class="text-xs font-bold">基因研究所</div>
-          </button>
-          <button id="card-achieve" class="bg-slate-900/85 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 text-center transition">
-            <i class="fa-solid fa-trophy text-xl text-amber-400 mb-1"></i>
-            <div class="text-xs font-bold">百項成就</div>
-          </button>
-          <button id="card-clan" class="bg-slate-900/85 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 text-center transition">
-            <i class="fa-solid fa-shield-halved text-xl text-emerald-400 mb-1"></i>
-            <div class="text-xs font-bold">自創戰隊</div>
-          </button>
-          <button id="card-loadout" class="bg-slate-900/85 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 text-center transition col-span-2 sm:col-span-1">
-            <i class="fa-solid fa-briefcase text-xl text-violet-400 mb-1"></i>
-            <div class="text-xs font-bold">維生素配置</div>
-          </button>
-        </div>
-      </div>
-
-      <!-- 右側玩家排行榜 -->
-      <div class="lg:col-span-4 bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
-            <h2 class="font-bold text-amber-300"><i class="fa-solid fa-ranking-star mr-1.5"></i>玩家排行榜</h2>
-            <span class="text-[11px] text-slate-400">即時戰力積分</span>
-          </div>
-          <div id="lobby-leaderboard" class="space-y-2 text-xs"></div>
-        </div>
-        <div id="lobby-clan-summary" class="mt-3 pt-2 border-t border-slate-800 text-xs text-slate-300">
-          尚未創立戰隊（戰隊為純自創徽章，無任何數值增益）
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 聯盟與單一幻獸基因培養視窗 -->
-  <div id="modal-league" class="hidden fixed inset-0 z-30 bg-slate-950/85 backdrop-blur-md p-3 sm:p-6 overflow-y-auto custom-scroll">
-    <div class="max-w-6xl mx-auto bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-6 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <div>
-          <h3 class="text-xl font-black text-amber-300">星靈聯盟（1,023 位幻獸 · 僅限單一幻獸基因微調）</h3>
-          <p class="text-xs text-slate-400">首次遊玩由三隻劣等基因（1x）幻獸擇一；其餘幻獸需於戰鬥中收服。基因僅套用於所選單一幻獸。</p>
-        </div>
-        <button data-close="modal-league" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold text-xs">關閉</button>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div id="league-detail-panel" class="lg:col-span-5 bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3"></div>
-        <div class="lg:col-span-7 space-y-2">
-          <div class="flex flex-wrap items-center gap-2">
-            <input id="league-search" type="text" placeholder="搜尋編號或幻獸名稱..." class="flex-1 min-w-[160px] bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white" />
-            <select id="league-filter" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
-              <option value="all">全部屬性</option>
-              <option value="fire">烈焰</option>
-              <option value="water">潮汐</option>
-              <option value="wind">疾風</option>
-              <option value="thunder">雷霆</option>
-              <option value="aether">星界</option>
-            </select>
-          </div>
-          <div id="league-grid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2 max-h-[380px] overflow-y-auto custom-scroll pr-1"></div>
-        </div>
-      </div>
-
-      <div class="flex justify-end pt-2 border-t border-slate-800">
-        <button id="btn-confirm-survivor-to-map" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 font-black text-white shadow-lg">
-          確認出戰幻獸 → 選擇立體地形與難度
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 12 款立體地形與 10 階難度選擇視窗 -->
-  <div id="modal-map-select" class="hidden fixed inset-0 z-30 bg-slate-950/85 backdrop-blur-md p-3 sm:p-6 overflow-y-auto custom-scroll">
-    <div class="max-w-5xl mx-auto bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-6 space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h3 class="text-xl font-black text-cyan-300">選擇立體地形（12 款）與難度（10 階）</h3>
-        <button data-close="modal-map-select" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold text-xs">返回</button>
-      </div>
-
-      <div id="map-cards-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5"></div>
-
-      <div class="space-y-2">
-        <div class="text-xs font-bold text-amber-300">難度等級（難度越高，怪物數量與強度越多、獎勵越豐厚）：</div>
-        <div id="diff-buttons-grid" class="grid grid-cols-5 sm:grid-cols-10 gap-1.5"></div>
-      </div>
-
-      <div class="flex items-center justify-between pt-3 border-t border-slate-800">
-        <div id="selected-map-summary" class="text-xs text-slate-300"></div>
-        <button id="btn-launch-3d-battle" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-black text-white shadow-lg">
-          <i class="fa-solid fa-swords mr-1.5"></i>開始 3D 生存戰鬥
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 首次進入三選一劣等基因幻獸視窗 -->
-  <div id="modal-starter" class="hidden fixed inset-0 z-40 bg-slate-950/90 backdrop-blur-md p-4 flex items-center justify-center">
-    <div class="max-w-2xl w-full bg-slate-900 border-2 border-amber-400/60 rounded-2xl p-5 space-y-4">
-      <div class="text-center">
-        <div class="text-xs font-bold text-amber-300">初遇星靈契約</div>
-        <h3 class="text-2xl font-black text-white">從三隻劣等基因（1x）幻獸中挑選一隻</h3>
-        <p class="text-xs text-slate-400 mt-1">其餘 1,022 隻幻獸需於戰鬥中投擲捕捉球收服解鎖。</p>
-      </div>
-      <div id="starter-choices" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
-    </div>
-  </div>
-
-  <!-- 通用功能視窗（帳號、設置、七日活動、星幣兌換、研究所、成就、戰隊、配置） -->
-  <div id="modal-feature" class="hidden fixed inset-0 z-30 bg-slate-950/85 backdrop-blur-md p-3 sm:p-6 overflow-y-auto custom-scroll">
-    <div class="max-w-3xl mx-auto bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-6 space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h3 id="feature-modal-title" class="text-lg font-black text-amber-300">功能視窗</h3>
-        <button data-close="modal-feature" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold text-xs">關閉</button>
-      </div>
-      <div id="feature-modal-body" class="space-y-3 text-xs sm:text-sm"></div>
-    </div>
-  </div>
-
-  <!-- 3D 戰鬥 HUD 與控制層 -->
-  <div id="battle-hud" class="hidden fixed inset-0 z-20 pointer-events-none">
-    <div class="pt-14 px-3 flex flex-wrap items-start justify-between gap-2">
-      <div class="bg-slate-900/85 border border-slate-700 rounded-xl px-3 py-2 space-y-1 min-w-[180px] pointer-events-auto">
-        <div class="flex items-center justify-between text-xs font-bold">
-          <span id="battle-survivor-name" class="text-amber-300">幻獸</span>
-          <span id="battle-diff-label" class="text-rose-400">D1</span>
-        </div>
-        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
-          <div id="battle-hp-bar" class="h-full bg-gradient-to-r from-emerald-500 to-lime-400" style="width:100%"></div>
-        </div>
-        <div class="flex justify-between text-[11px] text-slate-300">
-          <span>HP: <strong id="battle-hp-text">100/100</strong></span>
-          <span>連擊: <strong id="battle-combo-text" class="text-amber-300">0</strong></span>
-        </div>
-      </div>
-
-      <div class="bg-slate-900/85 border border-slate-700 rounded-xl px-3 py-2 text-center">
-        <div id="battle-map-name" class="text-xs font-bold text-cyan-300">青翠丘陵</div>
-        <div id="battle-timer-text" class="font-cyber text-lg font-extrabold text-white">03:00</div>
-        <div class="text-[11px] text-slate-300">討伐: <strong id="battle-kills-text" class="text-amber-300">0</strong> · 捕捉球: <strong id="battle-balls-text" class="text-sky-300">5</strong></div>
-      </div>
-
-      <div class="flex flex-col gap-1.5 pointer-events-auto">
-        <button id="btn-toggle-autoaim" class="px-3 py-1.5 rounded-lg bg-slate-900/90 border border-cyan-500/50 text-xs font-bold text-cyan-300">
-          自動索敵: <span id="autoaim-state">開啟</span>
-        </button>
-        <button id="btn-exit-battle" class="px-3 py-1.5 rounded-lg bg-rose-900/90 border border-rose-500/50 text-xs font-bold text-rose-200">
-          撤退回大廳
-        </button>
-      </div>
-    </div>
-
-    <!-- 左側浮動搖桿區 -->
-    <div id="joystick-area" class="fixed left-4 bottom-4 w-32 h-32 rounded-full bg-slate-900/45 border border-slate-500/40 pointer-events-auto flex items-center justify-center">
-      <div id="joystick-stick" class="w-12 h-12 rounded-full bg-cyan-400/85 border-2 border-white shadow-lg transition-transform duration-75"></div>
-    </div>
-
-    <!-- 右側動作按鈕 -->
-    <div class="fixed right-4 bottom-4 flex flex-wrap justify-end gap-2 max-w-[240px] pointer-events-auto">
-      <button id="btn-battle-jump" class="w-13 h-13 p-3 rounded-full bg-sky-600/90 border-2 border-sky-200/70 text-white font-black text-[11px] flex flex-col items-center justify-center shadow-lg">
-        <i class="fa-solid fa-arrow-up text-sm"></i>
-        <span>跳躍</span>
-      </button>
-      <button id="btn-battle-capture" class="w-13 h-13 p-3 rounded-full bg-amber-600/90 border-2 border-amber-200/70 text-white font-black text-[11px] flex flex-col items-center justify-center shadow-lg">
-        <i class="fa-solid fa-circle-dot text-sm"></i>
-        <span>捕捉</span>
-      </button>
-      <button id="btn-battle-skill" class="w-14 h-14 p-3 rounded-full bg-violet-600/95 border-2 border-violet-200/70 text-white font-black text-[11px] flex flex-col items-center justify-center shadow-lg">
-        <i class="fa-solid fa-wand-sparkles text-sm"></i>
-        <span>專屬技</span>
-      </button>
-      <button id="btn-battle-attack" class="w-16 h-16 p-3 rounded-full bg-rose-600/95 border-2 border-rose-200/80 text-white font-black text-xs flex flex-col items-center justify-center shadow-xl">
-        <i class="fa-solid fa-burst text-base"></i>
-        <span>攻擊</span>
-      </button>
-    </div>
-  </div>
-
-  <!-- 《貓喵大作戰》獨立橫向塔防視窗（10,059 章） -->
-  <div id="modal-catwar" class="hidden fixed inset-0 z-30 bg-slate-950/92 backdrop-blur-md p-3 sm:p-5 overflow-y-auto custom-scroll">
-    <div class="max-w-5xl mx-auto bg-slate-900 border border-amber-500/50 rounded-2xl p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-        <div>
-          <h3 class="text-xl font-black text-amber-300"><i class="fa-solid fa-cat mr-1.5"></i>星靈貓喵大作戰（10,059 章 · Kimo-kawaii 塔防）</h3>
-          <p class="text-xs text-slate-400">完全獨立模式：推進關卡解鎖下一章節，累積貓罐頭升級軍團與轉蛋，無需完成第一章即可體驗的限制已修正為逐章解鎖。</p>
-        </div>
-        <button data-close="modal-catwar" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold text-xs">離開貓喵大作戰</button>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-        <div class="flex flex-wrap items-center gap-2">
-          <label class="text-slate-300 font-bold">章節:</label>
-          <select id="cw-stage-select" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-white font-bold"></select>
-          <button id="cw-start-stage-btn" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">出擊此章節</button>
-        </div>
-        <div class="flex items-center gap-3 font-bold">
-          <span class="text-amber-300">錢包: <strong id="cw-money-text">0</strong> / <strong id="cw-max-money-text">200</strong></span>
-          <button id="cw-upgrade-wallet-btn" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white">升級錢包</button>
-          <span class="text-rose-300">貓罐頭: <strong id="cw-catfood-text">100</strong></span>
-          <button id="cw-gacha-btn" class="px-2.5 py-1 rounded-lg bg-fuchsia-700 hover:bg-fuchsia-600 text-white">轉蛋 (50罐頭)</button>
-        </div>
-      </div>
-
-      <canvas id="cw-canvas" width="900" height="270" class="w-full h-56 sm:h-64 rounded-xl border-2 border-slate-700 bg-white block"></canvas>
-
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div id="cw-unit-buttons" class="grid grid-cols-2 sm:grid-cols-5 gap-2 flex-1"></div>
-        <button id="cw-cannon-btn" class="px-4 py-3 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-white font-black text-xs">
-          貓咪星靈砲 (<span id="cw-cannon-cd">就緒</span>)
-        </button>
-      </div>
-      <div id="cw-status-msg" class="text-xs font-bold text-amber-300 min-h-[18px]"></div>
-    </div>
-  </div>
-
-  <script>
-    (function () {
-      "use strict";
-
-      // =========================================================================
-      // 1. 常數與 1,023 位幻獸資料庫（含真實多部件 3D 外型原型）
-      // =========================================================================
-      const ELEMENTS = [
-        { id: "fire", name: "烈焰", hex: 0xf97316, css: "#fb923c" },
-        { id: "water", name: "潮汐", hex: 0x0ea5e9, css: "#38bdf8" },
-        { id: "wind", name: "疾風", hex: 0x10b981, css: "#34d399" },
-        { id: "thunder", name: "雷霆", hex: 0xeab308, css: "#facc15" },
-        { id: "aether", name: "星界", hex: 0xa855f7, css: "#c084fc" }
-      ];
-
-      const SPECIES_PREFIXES = [
-        "焰角", "潮鱗", "嵐羽", "雷鬃", "星瞳", "岩甲", "霜尾", "耀冠", "幽靈", "晶核",
-        "蒼龍", "靈狐", "巨象", "聖鹿", "暗狼", "碧龜", "金獅", "銀梟", "幻蝶", "神鯨"
-      ];
-
-      const SPECIES_NOUNS = [
-        "幼崽", "行者", "守衛", "獵手", "賢者", "騎士", "使者", "領主", "靈獸", "神駒"
-      ];
-
-      const GENES = [
-        { key: "inferior", name: "劣等基因", mult: 1, costC6: 0 },
-        { key: "medium", name: "中等基因", mult: 10, costC6: 2 },
-        { key: "high", name: "高等基因", mult: 100, costC6: 6 },
-        { key: "mythic", name: "神話基因", mult: 500, costC6: 15 },
-        { key: "legend", name: "傳說基因", mult: 1000, costC6: 35 },
-        { key: "god", name: "神基因", mult: 2000, costC6: 75 },
-        { key: "supergod", name: "超級神基因", mult: 5000, costC6: 150 }
-      ];
-
-      const ARCHETYPES = ["dragon", "quadruped", "armored", "winged", "serpent"];
-
-      // 生成 1,023 位幻獸
-      const SURVIVORS = Array.from({ length: 1023 }, (_, idx) => {
-        const id = idx + 1;
-        const el = ELEMENTS[idx % ELEMENTS.length];
-        const prefix = SPECIES_PREFIXES[idx % SPECIES_PREFIXES.length];
-        const noun = SPECIES_NOUNS[Math.floor(idx / SPECIES_PREFIXES.length) % SPECIES_NOUNS.length];
-        const archetype = ARCHETYPES[idx % ARCHETYPES.length];
-        return {
-          id,
-          code: `#${String(id).padStart(4, "0")}`,
-          name: `${prefix}${noun}`,
-          element: el,
-          archetype,
-          baseHp: 110 + (idx % 19) * 14,
-          baseAtk: 18 + (idx % 17) * 4,
-          baseSpd: 10 + (idx % 9) * 0.6
-        };
-      });
-
-      // 12 款立體地形
-      const MAPS_12 = [
-        { id: "m1", name: "青翠丘陵", ground: 0x22c55e, hill: 0x15803d, fog: 0x0b1712 },
-        { id: "m2", name: "赤岩荒漠", ground: 0xd97706, hill: 0x92400e, fog: 0x1a1008 },
-        { id: "m3", name: "湛藍海灣", ground: 0x0284c7, hill: 0x0369a1, fog: 0x071521 },
-        { id: "m4", name: "極光雪原", ground: 0xe2e8f0, hill: 0x94a3b8, fog: 0x0f172a },
-        { id: "m5", name: "熔岩火山帶", ground: 0x7f1d1d, hill: 0xdc2626, fog: 0x1c0707 },
-        { id: "m6", name: "翡翠古林", ground: 0x16a34a, hill: 0x065f46, fog: 0x071710 },
-        { id: "m7", name: "紫晶洞窟", ground: 0x6d28d9, hill: 0x4c1d95, fog: 0x110821 },
-        { id: "m8", name: "雷鳴峽谷", ground: 0xca8a04, hill: 0x713f12, fog: 0x181306 },
-        { id: "m9", name: "霜月冰湖", ground: 0x38bdf8, hill: 0x0c4a6e, fog: 0x081520 },
-        { id: "m10", name: "星輝聖域", ground: 0x8b5cf6, hill: 0x5b21b6, fog: 0x130b24 },
-        { id: "m11", name: "琥珀台地", ground: 0xf59e0b, hill: 0xb45309, fog: 0x1c1206 },
-        { id: "m12", name: "深淵裂隙", ground: 0x334155, hill: 0x1e293b, fog: 0x070a10 }
-      ];
-
-      const I18N = {
-        "zh-Hant": { account: "帳號", catwar: "貓喵大作戰", settings: "設置", startGame: "開始遊戲" },
-        "zh-Hans": { account: "账号", catwar: "猫喵大作战", settings: "设置", startGame: "开始游戏" },
-        "en": { account: "Account", catwar: "Cat War", settings: "Settings", startGame: "START GAME" },
-        "ja": { account: "アカウント", catwar: "にゃんこ大作戦", settings: "設定", startGame: "ゲーム開始" }
-      };
-
-      const LEADERBOARD_BOTS = [
-        { name: "星穹旅人", score: 984200 },
-        { name: "烈焰裁決者", score: 752100 },
-        { name: "深淵漫步", score: 540800 },
-        { name: "極光神諭", score: 318500 }
-      ];
-
-      // =========================================================================
-      // 2. 帳號與存檔系統（匿名註冊/登入 + 密碼）
-      // =========================================================================
-      const STORAGE_PREFIX = "aetherbonk_3d_accounts_v1";
-
-      function createDefaultAccountData(username) {
-        return {
-          username,
-          lang: "zh-Hant",
-          autoAim: true,
-          hasChosenStarter: false,
-          selectedSurvivorId: 1,
-          selectedMapId: MAPS_12[0].id,
-          selectedDiff: 1,
-          caughtIds: [1],
-          survivorGenes: { 1: "inferior" },
-          coins: { c1: 120, c2: 20, c3: 5, c4: 1, c5: 0, c6: 2 },
-          vitamins: { hpVit: 0, atkVit: 0, spdVit: 0 },
-          labLevels: { power: 0, vitality: 0, luck: 0 },
-          achievementsClaimed: [],
-          stats: { kills: 0, captures: 0, runs: 0 },
-          clan: null,
-          events: {
-            day: 1,
-            dayProgress: 0,
-            dayTarget: 15,
-            claimedDays: []
-          },
-          catwar: {
-            unlockedStage: 1,
-            walletLv: 1,
-            catLv: 1,
-            catFood: 100,
-            gachaBoost: 0,
-            instinctLv: 0
-          }
-        };
-      }
-
-      function loadAccountsMap() {
-        try {
-          const raw = localStorage.getItem(STORAGE_PREFIX);
-          return raw ? JSON.parse(raw) : {};
-        } catch (err) {
-          return {};
-        }
-      }
-
-      function saveAccountsMap(map) {
-        try {
-          localStorage.setItem(STORAGE_PREFIX, JSON.stringify(map));
-        } catch (err) {
-          // 忽略儲存空間受限錯誤
-        }
-      }
-
-      let currentUser = "Guest_01";
-      let accountsMap = loadAccountsMap();
-      if (!accountsMap[currentUser]) {
-        accountsMap[currentUser] = {
-          passwordHash: "guest",
-          data: createDefaultAccountData(currentUser)
-        };
-        saveAccountsMap(accountsMap);
-      }
-      let account = accountsMap[currentUser].data;
-
-      function saveAccount() {
-        accountsMap[currentUser].data = account;
-        saveAccountsMap(accountsMap);
-        updateTopHUD();
-      }
-
-      function getGeneObj(survivorId) {
-        const key = account.survivorGenes[survivorId] || "inferior";
-        return GENES.find(g => g.key === key) || GENES[0];
-      }
-
-      function getGeneMult(survivorId) {
-        return getGeneObj(survivorId).mult;
-      }
-
-      // =========================================================================
-      // 3. Three.js 3D 場景與高精細多部件幻獸造型
-      // =========================================================================
-      const containerEl = document.getElementById("three-container");
-      const scene = new THREE.Scene();
-      scene.fog = new THREE.FogExp2(0x0b1712, 0.011);
-
-      const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 450);
-      camera.position.set(0, 14, 20);
-
-      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.1;
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      containerEl.appendChild(renderer.domElement);
-
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
-      scene.add(ambientLight);
-      const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
-      dirLight.position.set(25, 45, 20);
-      dirLight.castShadow = true;
-      dirLight.shadow.mapSize.width = 2048;
-      dirLight.shadow.mapSize.height = 2048;
-      dirLight.shadow.camera.near = 5;
-      dirLight.shadow.camera.far = 160;
-      const dShadow = 55;
-      dirLight.shadow.camera.left = -dShadow;
-      dirLight.shadow.camera.right = dShadow;
-      dirLight.shadow.camera.top = dShadow;
-      dirLight.shadow.camera.bottom = -dShadow;
-      scene.add(dirLight);
-
-      const rimLight = new THREE.PointLight(0x38bdf8, 1.35, 65);
-      rimLight.position.set(-18, 14, -18);
-      scene.add(rimLight);
-
-      const terrainGroup = new THREE.Group();
-      const entitiesGroup = new THREE.Group();
-      scene.add(terrainGroup);
-      scene.add(entitiesGroup);
-
-      const ARENA_RADIUS = 135;
-
-      function terrainHeightFn(x, z) {
-        const r = Math.hypot(x, z);
-        if (r > ARENA_RADIUS) return 6;
-        return (
-          Math.sin(x * 0.045) * Math.cos(z * 0.045) * 2.2 +
-          Math.sin(x * 0.11 + z * 0.08) * 0.85
-        );
-      }
-
-      let currentMapMeta = MAPS_12[0];
-
-      function buildProceduralTerrain(mapMeta) {
-        currentMapMeta = mapMeta;
-        while (terrainGroup.children.length > 0) {
-          terrainGroup.remove(terrainGroup.children[0]);
-        }
-        scene.fog = new THREE.FogExp2(mapMeta.fog, 0.011);
-
-        const size = ARENA_RADIUS * 2.2;
-        const geo = new THREE.PlaneGeometry(size, size, 64, 64);
-        geo.rotateX(-Math.PI / 2);
-        const pos = geo.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          const vx = pos.getX(i);
-          const vz = pos.getZ(i);
-          pos.setY(i, terrainHeightFn(vx, vz));
-        }
-        geo.computeVertexNormals();
-
-        const mat = new THREE.MeshStandardMaterial({
-          color: mapMeta.ground,
-          roughness: 0.78,
-          metalness: 0.08,
-          flatShading: true
-        });
-        const groundMesh = new THREE.Mesh(geo, mat);
-        groundMesh.receiveShadow = true;
-        terrainGroup.add(groundMesh);
-
-        // 生成立體丘陵與地標石柱
-        for (let i = 0; i < 28; i++) {
-          const ang = (i / 28) * Math.PI * 2 + (i % 3) * 0.19;
-          const dist = 24 + ((i * 19) % (ARENA_RADIUS - 32));
-          const px = Math.cos(ang) * dist;
-          const pz = Math.sin(ang) * dist;
-          const py = terrainHeightFn(px, pz);
-
-          const isPillar = i % 2 === 0;
-          const rockGeo = isPillar
-            ? new THREE.CylinderGeometry(1.1, 2.2, 5.5 + (i % 4), 7)
-            : new THREE.DodecahedronGeometry(2.6 + (i % 3), 0);
-          const rockMat = new THREE.MeshStandardMaterial({
-            color: mapMeta.hill,
-            roughness: 0.65,
-            flatShading: true
-          });
-          const rock = new THREE.Mesh(rockGeo, rockMat);
-          rock.position.set(px, py + (isPillar ? 2.4 : 1.3), pz);
-          rock.castShadow = true;
-          rock.receiveShadow = true;
-          terrainGroup.add(rock);
-
-          // 立體地標頂端發光星靈晶核，強化地形層次與探索感
-          const crystalMat = new THREE.MeshStandardMaterial({
-            color: mapMeta.ground,
-            emissive: mapMeta.hill,
-            emissiveIntensity: 0.55,
-            roughness: 0.2,
-            metalness: 0.4
-          });
-          const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), crystalMat);
-          crystal.position.set(px, py + (isPillar ? 5.9 : 3.7), pz);
-          terrainGroup.add(crystal);
-        }
-
-        // 邊界星靈光柱環繞提示
-        const borderGeo = new THREE.RingGeometry(ARENA_RADIUS - 1.2, ARENA_RADIUS, 72);
-        borderGeo.rotateX(-Math.PI / 2);
-        const borderMat = new THREE.MeshBasicMaterial({
-          color: mapMeta.hill,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.45
-        });
-        const borderRing = new THREE.Mesh(borderGeo, borderMat);
-        borderRing.position.y = 0.25;
-        terrainGroup.add(borderRing);
-      }
-
-      // 構建高品質多部件 3D 幻獸模型
-      function createCreatureMesh(survivor, scaleMult = 1, isBoss = false) {
-        const root = new THREE.Group();
-        const bodyColor = survivor.element.hex;
-        const accentColor = 0xffffff;
-
-        const mainMat = new THREE.MeshStandardMaterial({
-          color: bodyColor,
-          roughness: 0.35,
-          metalness: 0.15
-        });
-        const trimMat = new THREE.MeshStandardMaterial({
-          color: accentColor,
-          roughness: 0.25,
-          metalness: 0.2
-        });
-        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-
-        // 軀幹
-        const torso = new THREE.Mesh(new THREE.SphereGeometry(1.05, 16, 14), mainMat);
-        torso.scale.set(1.0, 0.95, 1.25);
-        torso.position.y = 1.15;
-        torso.castShadow = true;
-        root.add(torso);
-
-        // 頭部
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 14), mainMat);
-        head.position.set(0, 2.15, 0.65);
-        head.castShadow = true;
-        root.add(head);
-
-        // 雙眼
-        const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), eyeMat);
-        eyeL.position.set(-0.28, 2.25, 1.28);
-        const eyeR = eyeL.clone();
-        eyeR.position.x = 0.28;
-        root.add(eyeL, eyeR);
-
-        // 依據原型加入專屬部件
-        if (survivor.archetype === "dragon") {
-          const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.75, 8), trimMat);
-          hornL.position.set(-0.32, 2.85, 0.55);
-          hornL.rotation.x = -0.35;
-          const hornR = hornL.clone();
-          hornR.position.x = 0.32;
-          const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.7), trimMat);
-          wingL.position.set(-1.35, 1.65, 0.05);
-          wingL.rotation.z = 0.35;
-          const wingR = wingL.clone();
-          wingR.position.x = 1.35;
-          wingR.rotation.z = -0.35;
-          root.add(hornL, hornR, wingL, wingR);
-        } else if (survivor.archetype === "quadruped") {
-          const earL = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.65, 8), trimMat);
-          earL.position.set(-0.38, 2.82, 0.6);
-          const earR = earL.clone();
-          earR.position.x = 0.38;
-          const tail = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.2, 8), mainMat);
-          tail.position.set(0, 1.2, -1.35);
-          tail.rotation.x = -0.9;
-          root.add(earL, earR, tail);
-        } else if (survivor.archetype === "armored") {
-          const pauldronL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 0.75), trimMat);
-          pauldronL.position.set(-1.15, 1.55, 0.15);
-          const pauldronR = pauldronL.clone();
-          pauldronR.position.x = 1.15;
-          root.add(pauldronL, pauldronR);
-        } else if (survivor.archetype === "winged") {
-          const finL = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.55), mainMat);
-          finL.position.set(-1.4, 1.5, -0.1);
-          finL.rotation.z = 0.18;
-          const finR = finL.clone();
-          finR.position.x = 1.4;
-          finR.rotation.z = -0.18;
-          root.add(finL, finR);
-        } else {
-          const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), trimMat);
-          crest.position.set(0, 2.95, 0.6);
-          root.add(crest);
-        }
-
-        // 四肢
-        const legGeo = new THREE.CylinderGeometry(0.22, 0.18, 0.75, 8);
-        const legOffsets = [
-          [-0.55, 0.38, 0.55],
-          [0.55, 0.38, 0.55],
-          [-0.55, 0.38, -0.55],
-          [0.55, 0.38, -0.55]
-        ];
-        legOffsets.forEach(([lx, ly, lz]) => {
-          const leg = new THREE.Mesh(legGeo, mainMat);
-          leg.position.set(lx, ly, lz);
-          leg.castShadow = true;
-          root.add(leg);
-        });
-
-        // 腳底光環
-        const ringGeo = new THREE.RingGeometry(1.15, 1.42, 24);
-        ringGeo.rotateX(-Math.PI / 2);
-        const ringMat = new THREE.MeshBasicMaterial({
-          color: isBoss ? 0xfacc15 : bodyColor,
-          side: THREE.DoubleSide
-        });
-        const ring = new THREE.Mesh(ringGeo, ringMat);
-        ring.position.y = 0.08;
-        root.add(ring);
-
-        const finalScale = scaleMult * (isBoss ? 1.85 : 1.0);
-        root.scale.setScalar(finalScale);
-        return root;
-      }
-
-      // 大廳展示幻獸
-      let lobbyShowcaseMesh = null;
-      function rebuildLobbyShowcase() {
-        if (lobbyShowcaseMesh) {
-          entitiesGroup.remove(lobbyShowcaseMesh);
-        }
-        const s = SURVIVORS[account.selectedSurvivorId - 1] || SURVIVORS[0];
-        lobbyShowcaseMesh = createCreatureMesh(s, 1.35, false);
-        lobbyShowcaseMesh.position.set(0, terrainHeightFn(0, 0), 0);
-        entitiesGroup.add(lobbyShowcaseMesh);
-      }
-
-      buildProceduralTerrain(MAPS_12[0]);
-      rebuildLobbyShowcase();
-
-      // =========================================================================
-      // 4. 介面更新、帳號、七日活動、星幣兌換、聯盟基因與 12 地圖選擇
-      // =========================================================================
-      function applyLanguage() {
-        const dict = I18N[account.lang] || I18N["zh-Hant"];
-        document.querySelectorAll("[data-i18n]").forEach(el => {
-          const key = el.getAttribute("data-i18n");
-          if (dict[key]) el.textContent = dict[key];
-        });
-      }
-
-      function updateTopHUD() {
-        applyLanguage();
-        document.getElementById("hud-account-name").textContent = currentUser;
-        document.getElementById("coin-c1").textContent = account.coins.c1;
-        document.getElementById("coin-c2").textContent = account.coins.c2;
-        document.getElementById("coin-c3").textContent = account.coins.c3;
-        document.getElementById("coin-c4").textContent = account.coins.c4;
-        document.getElementById("coin-c5").textContent = account.coins.c5;
-        document.getElementById("coin-c6").textContent = account.coins.c6;
-
-        document.getElementById("lobby-caught-count").textContent =
-          `已收服: ${account.caughtIds.length} / ${SURVIVORS.length}`;
-        document.getElementById("event-progress-badge").textContent =
-          `第${account.events.day}天 (${account.events.dayProgress}/${account.events.dayTarget})`;
-
-        document.getElementById("lobby-clan-summary").textContent = account.clan
-          ? `戰隊【${account.clan.name}】· ${account.clan.motto}（無數值增益）`
-          : "尚未創立戰隊（戰隊為純自創徽章，無任何數值增益）";
-
-        // 玩家排行榜（含玩家自身即時積分）
-        const myScore =
-          account.caughtIds.length * 1500 +
-          account.stats.kills * 25 +
-          account.coins.c6 * 5000 +
-          account.catwar.unlockedStage * 120;
-
-        // 更新長線遊玩目標與遠征進度
-        const nextCatchMilestone = Math.max(5, Math.ceil((account.caughtIds.length + 1) / 5) * 5);
-        const canClaimExpedition = account.stats.kills >= (account.expeditionClaimedCount + 1 || 1) * 10;
-        document.getElementById("retention-goal-text").textContent =
-          `圖鑑收服目標：${account.caughtIds.length}/${nextCatchMilestone} 隻｜已收服幻獸可花費五亡星幣逐階提升基因`;
-        document.getElementById("retention-substats").textContent =
-          `累計討伐 ${account.stats.kills} 隻 · 累積捕捉 ${account.stats.captures} 隻 · 貓喵進度第 ${account.catwar.unlockedStage} 章`;
-        const claimBtn = document.getElementById("btn-claim-milestone");
-        if (claimBtn) {
-          claimBtn.textContent = canClaimExpedition ? "可領取遠征補給！" : `討伐滿 ${(account.expeditionClaimedCount + 1 || 1) * 10} 隻領補給`;
-          claimBtn.className = canClaimExpedition
-            ? "px-3.5 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs shadow animate-pulse transition"
-            : "px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-600 text-slate-300 font-bold text-xs transition";
-          claimBtn.onclick = () => {
-            if (!canClaimExpedition) return;
-            account.expeditionClaimedCount = (account.expeditionClaimedCount || 0) + 1;
-            account.coins.c1 += 50;
-            account.coins.c2 += 3;
-            account.coins.c6 += 1;
-            saveAccount();
-          };
-        }
-
-        const rows = [
-          ...LEADERBOARD_BOTS,
-          { name: `${currentUser} (你)`, score: myScore, isSelf: true }
-        ].sort((a, b) => b.score - a.score);
-
-        const lbEl = document.getElementById("lobby-leaderboard");
-        lbEl.innerHTML = rows
-          .slice(0, 6)
-          .map((r, i) => {
-            const selfCls = r.isSelf
-              ? "bg-amber-500/20 border-amber-400 text-amber-200 font-black"
-              : "bg-slate-950/60 border-slate-800 text-slate-200";
-            return `<div class="flex items-center justify-between px-3 py-2 rounded-xl border ${selfCls}">
-              <span>#${i + 1} ${r.name}</span>
-              <span class="font-cyber">${r.score.toLocaleString()}</span>
-            </div>`;
-          })
-          .join("");
-      }
-
-      // 首次進入三選一劣等基因幻獸
-      function checkStarterSelection() {
-        if (account.hasChosenStarter) return;
-        const pool = [...SURVIVORS].sort(() => Math.random() - 0.5).slice(0, 3);
-        const box = document.getElementById("starter-choices");
-        box.innerHTML = "";
-        pool.forEach(s => {
-          const card = document.createElement("div");
-          card.className = "bg-slate-950/80 border border-slate-700 hover:border-amber-400 rounded-xl p-4 flex flex-col justify-between gap-3";
-          card.innerHTML = `
-            <div>
-              <div class="text-xs text-slate-400">${s.code} · ${s.element.name}</div>
-              <div class="text-lg font-black text-white">${s.name}</div>
-              <div class="text-xs text-amber-300 mt-1">基因: 劣等基因 (1x)</div>
-              <div class="text-xs text-slate-300 mt-1">HP ${s.baseHp} · ATK ${s.baseAtk}</div>
-            </div>
-            <button class="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs">選擇此幻獸</button>
-          `;
-          card.querySelector("button").onclick = () => {
-            account.hasChosenStarter = true;
-            account.selectedSurvivorId = s.id;
-            account.survivorGenes[s.id] = "inferior";
-            if (!account.caughtIds.includes(s.id)) account.caughtIds.push(s.id);
-            saveAccount();
-            rebuildLobbyShowcase();
-            document.getElementById("modal-starter").classList.add("hidden");
-          };
-          box.appendChild(card);
-        });
-        document.getElementById("modal-starter").classList.remove("hidden");
-      }
-
-      // 聯盟與單一幻獸基因培養
-      let inspectedSurvivorId = 1;
-
-      function renderLeagueDetail() {
-        const s = SURVIVORS[inspectedSurvivorId - 1] || SURVIVORS[0];
-        const caught = account.caughtIds.includes(s.id);
-        const curGene = getGeneObj(s.id);
-        const curIdx = GENES.findIndex(g => g.key === curGene.key);
-        const nextGene = curIdx < GENES.length - 1 ? GENES[curIdx + 1] : null;
-        const effectiveAtk = Math.round(s.baseAtk * curGene.mult * (1 + account.vitamins.atkVit * 0.05 + account.labLevels.power * 0.08));
-        const effectiveHp = Math.round(s.baseHp * curGene.mult * (1 + account.vitamins.hpVit * 0.05 + account.labLevels.vitality * 0.08));
-
-        const panel = document.getElementById("league-detail-panel");
-        panel.innerHTML = `
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-slate-400">${s.code} · ${s.element.name}</span>
-            <span class="text-xs px-2 py-0.5 rounded-full ${caught ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"} font-bold">
-              ${caught ? "已收服" : "未收服（需於戰鬥捕捉）"}
+            <span id="stat-week" class="px-3 py-1 rounded-xl bg-slate-800/90 text-xs font-bold text-emerald-300 border border-slate-700/80 shadow-sm">
+              第 1 週
             </span>
           </div>
-          <div class="text-2xl font-black text-white">${s.name}</div>
-          <div class="text-xs text-amber-300 font-bold">目前基因：${curGene.name} (${curGene.mult}x 力量)</div>
-          <div class="grid grid-cols-2 gap-2 text-xs bg-slate-900/90 p-3 rounded-xl border border-slate-800">
-            <div>基因 HP: <strong class="text-emerald-300">${effectiveHp}</strong></div>
-            <div>基因 ATK: <strong class="text-rose-300">${effectiveAtk}</strong></div>
-          </div>
-          ${
-            !caught
-              ? `<div class="text-xs text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded-lg p-2.5">尚未收服此幻獸，無法設為出戰或進行基因兌換。</div>`
-              : nextGene
-              ? `<button id="btn-upgrade-single-gene" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs">
-                   消耗 ${nextGene.costC6} 五亡星幣 → 晉升【${nextGene.name}】(${nextGene.mult}x)
-                 </button>`
-              : `<div class="text-xs text-amber-300 font-bold">已達最高「超級神基因 (5000x)」！</div>`
-          }
-          <button id="btn-set-selected-survivor" ${!caught ? "disabled" : ""} class="w-full py-2 rounded-xl ${caught ? "bg-cyan-600 hover:bg-cyan-500 text-white" : "bg-slate-800 text-slate-500 cursor-not-allowed"} font-bold text-xs">
-            設為目前出戰幻獸（${account.selectedSurvivorId === s.id ? "已選中" : "點擊選取"}）
-          </button>
-        `;
 
-        const upgBtn = document.getElementById("btn-upgrade-single-gene");
-        if (upgBtn && nextGene) {
-          upgBtn.onclick = () => {
-            if (account.coins.c6 >= nextGene.costC6) {
-              account.coins.c6 -= nextGene.costC6;
-              account.survivorGenes[s.id] = nextGene.key;
-              saveAccount();
-              renderLeagueDetail();
-              renderLeagueGrid();
-            } else {
-              upgBtn.textContent = `五亡星幣不足（需要 ${nextGene.costC6}，目前 ${account.coins.c6}）`;
-            }
-          };
-        }
-
-        const selBtn = document.getElementById("btn-set-selected-survivor");
-        if (selBtn && caught) {
-          selBtn.onclick = () => {
-            account.selectedSurvivorId = s.id;
-            saveAccount();
-            rebuildLobbyShowcase();
-            renderLeagueDetail();
-            renderLeagueGrid();
-          };
-        }
-      }
-
-      function renderLeagueGrid() {
-        const q = (document.getElementById("league-search").value || "").trim().toLowerCase();
-        const filterEl = document.getElementById("league-filter").value;
-        const grid = document.getElementById("league-grid");
-        grid.innerHTML = "";
-
-        const filtered = SURVIVORS.filter(s => {
-          const matchEl = filterEl === "all" || s.element.id === filterEl;
-          const matchQ = !q || s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q);
-          return matchEl && matchQ;
-        });
-
-        filtered.slice(0, 180).forEach(s => {
-          const caught = account.caughtIds.includes(s.id);
-          const isActive = account.selectedSurvivorId === s.id;
-          const isInspect = inspectedSurvivorId === s.id;
-          const btn = document.createElement("button");
-          btn.className = `p-2 rounded-xl border text-left transition ${
-            isInspect ? "border-amber-400 bg-amber-500/15" : isActive ? "border-cyan-400 bg-cyan-500/15" : "border-slate-800 bg-slate-950/70"
-          } ${caught ? "" : "opacity-55"}`;
-          btn.innerHTML = `
-            <div class="text-[10px] text-slate-400">${s.code}</div>
-            <div class="text-xs font-bold truncate ${caught ? "text-white" : "text-slate-500"}">${caught ? s.name : "???"}</div>
-            <div class="text-[10px]" style="color:${s.element.css}">${s.element.name}</div>
-          `;
-          btn.onclick = () => {
-            inspectedSurvivorId = s.id;
-            renderLeagueDetail();
-            renderLeagueGrid();
-          };
-          grid.appendChild(btn);
-        });
-      }
-
-      function openLeagueModal() {
-        inspectedSurvivorId = account.selectedSurvivorId;
-        renderLeagueDetail();
-        renderLeagueGrid();
-        document.getElementById("modal-league").classList.remove("hidden");
-      }
-
-      document.getElementById("league-search").oninput = renderLeagueGrid;
-      document.getElementById("league-filter").onchange = renderLeagueGrid;
-
-      // 12 款立體地形與 10 階難度視窗
-      function openMapSelectModal() {
-        const mapGrid = document.getElementById("map-cards-grid");
-        mapGrid.innerHTML = "";
-        MAPS_12.forEach(m => {
-          const active = account.selectedMapId === m.id;
-          const btn = document.createElement("button");
-          btn.className = `p-3 rounded-xl border text-left transition ${
-            active ? "border-cyan-400 bg-cyan-500/20" : "border-slate-700 bg-slate-950/70 hover:border-slate-500"
-          }`;
-          btn.innerHTML = `
-            <div class="w-full h-8 rounded-lg mb-2 border border-white/10" style="background:linear-gradient(135deg, #${m.ground.toString(16).padStart(6, "0")}, #${m.hill.toString(16).padStart(6, "0")})"></div>
-            <div class="text-xs font-black text-white">${m.name}</div>
-            <div class="text-[10px] text-slate-400">立體丘陵與石柱地形</div>
-          `;
-          btn.onclick = () => {
-            account.selectedMapId = m.id;
-            saveAccount();
-            openMapSelectModal();
-          };
-          mapGrid.appendChild(btn);
-        });
-
-        const diffGrid = document.getElementById("diff-buttons-grid");
-        diffGrid.innerHTML = "";
-        for (let d = 1; d <= 10; d++) {
-          const active = account.selectedDiff === d;
-          const btn = document.createElement("button");
-          btn.className = `py-2 rounded-lg border text-xs font-black ${
-            active ? "bg-rose-600 border-amber-300 text-white" : "bg-slate-950 border-slate-700 text-slate-300"
-          }`;
-          btn.textContent = `難度 ${d}`;
-          btn.onclick = () => {
-            account.selectedDiff = d;
-            saveAccount();
-            openMapSelectModal();
-          };
-          diffGrid.appendChild(btn);
-        }
-
-        const selMap = MAPS_12.find(x => x.id === account.selectedMapId) || MAPS_12[0];
-        const selSur = SURVIVORS[account.selectedSurvivorId - 1] || SURVIVORS[0];
-        const monsterCap = 12 + account.selectedDiff * 8;
-        document.getElementById("selected-map-summary").textContent =
-          `出戰：${selSur.name}（${getGeneObj(selSur.id).name}）｜地圖：${selMap.name}｜難度 ${account.selectedDiff}（同場怪物上限 ${monsterCap} 隻）`;
-
-        document.getElementById("modal-map-select").classList.remove("hidden");
-      }
-
-      document.getElementById("btn-start-journey").onclick = openLeagueModal;
-      document.getElementById("card-league").onclick = openLeagueModal;
-      document.getElementById("btn-confirm-survivor-to-map").onclick = () => {
-        document.getElementById("modal-league").classList.add("hidden");
-        openMapSelectModal();
-      };
-
-      // 通用功能視窗：帳號、設置、七日活動、星幣兌換、研究所、百項成就、自創戰隊、維生素配置
-      function openFeatureModal(kind) {
-        const titleEl = document.getElementById("feature-modal-title");
-        const bodyEl = document.getElementById("feature-modal-body");
-        bodyEl.innerHTML = "";
-
-        if (kind === "auth") {
-          titleEl.textContent = "匿名註冊 / 登入（附密碼本地存檔）";
-          bodyEl.innerHTML = `
-            <div class="text-xs text-slate-300">目前登入：<strong>${currentUser}</strong>。無需實名登記，輸入名稱與密碼即可註冊或登入獨立存檔。</div>
-            <input id="auth-user-input" type="text" placeholder="匿名帳號名稱（例如 StarTrainer）" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
-            <input id="auth-pass-input" type="password" placeholder="密碼" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
-            <div class="flex gap-2">
-              <button id="auth-register-btn" class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-bold text-white">匿名註冊並登入</button>
-              <button id="auth-login-btn" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-bold text-white">登入現有帳號</button>
+          <!-- 關鍵城市指標 -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs">
+            <div class="rounded-xl bg-slate-950/90 border border-slate-800/90 px-3 py-1.5">
+              <div class="text-[10px] text-slate-400">市政資金</div>
+              <div id="stat-funds" class="font-bold text-emerald-400 truncate">$8,500</div>
             </div>
-            <div id="auth-msg" class="text-xs font-bold text-amber-300"></div>
-          `;
-          document.getElementById("auth-register-btn").onclick = () => {
-            const u = document.getElementById("auth-user-input").value.trim();
-            const p = document.getElementById("auth-pass-input").value.trim();
-            if (!u || !p) {
-              document.getElementById("auth-msg").textContent = "請輸入帳號名稱與密碼。";
-              return;
-            }
-            if (accountsMap[u]) {
-              document.getElementById("auth-msg").textContent = "此名稱已存在，請改用登入或更換名稱。";
-              return;
-            }
-            accountsMap[u] = { passwordHash: btoa(unescape(encodeURIComponent(p))), data: createDefaultAccountData(u) };
-            currentUser = u;
-            account = accountsMap[u].data;
-            saveAccountsMap(accountsMap);
-            rebuildLobbyShowcase();
-            updateTopHUD();
-            document.getElementById("auth-msg").textContent = `已註冊並登入【${u}】！`;
-            checkStarterSelection();
-          };
-          document.getElementById("auth-login-btn").onclick = () => {
-            const u = document.getElementById("auth-user-input").value.trim();
-            const p = document.getElementById("auth-pass-input").value.trim();
-            const rec = accountsMap[u];
-            if (!rec || rec.passwordHash !== btoa(unescape(encodeURIComponent(p)))) {
-              document.getElementById("auth-msg").textContent = "帳號或密碼錯誤。";
-              return;
-            }
-            currentUser = u;
-            account = rec.data;
-            rebuildLobbyShowcase();
-            updateTopHUD();
-            document.getElementById("auth-msg").textContent = `歡迎回來，【${u}】！`;
-          };
-        } else if (kind === "settings") {
-          titleEl.textContent = "遊戲設置（語言切換）";
-          bodyEl.innerHTML = `
-            <div class="space-y-2">
-              <label class="block text-xs font-bold text-amber-300">介面語言（全站同步套用）:</label>
-              <select id="settings-lang-select" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
-                <option value="zh-Hant" ${account.lang === "zh-Hant" ? "selected" : ""}>繁體中文</option>
-                <option value="zh-Hans" ${account.lang === "zh-Hans" ? "selected" : ""}>简体中文</option>
-                <option value="en" ${account.lang === "en" ? "selected" : ""}>English</option>
-                <option value="ja" ${account.lang === "ja" ? "selected" : ""}>日本語</option>
+            <div class="rounded-xl bg-slate-950/90 border border-slate-800/90 px-3 py-1.5">
+              <div class="text-[10px] text-slate-400">每週淨收支</div>
+              <div id="stat-net" class="font-bold text-sky-300 truncate">+$0/週</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/90 border border-slate-800/90 px-3 py-1.5">
+              <div class="text-[10px] text-slate-400">城市人口</div>
+              <div id="stat-pop" class="font-bold text-white truncate">0</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/90 border border-slate-800/90 px-3 py-1.5">
+              <div class="text-[10px] text-slate-400">工作職位</div>
+              <div id="stat-jobs" class="font-bold text-amber-300 truncate">0</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/90 border border-slate-800/90 px-3 py-1.5">
+              <div class="text-[10px] text-slate-400">供電 / 需求</div>
+              <div id="stat-power" class="font-bold text-yellow-300 truncate">0 / 0</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/90 border border-slate-800/90 px-3 py-1.5">
+              <div class="text-[10px] text-slate-400">市民幸福度</div>
+              <div id="stat-happiness" class="font-bold text-teal-300 truncate">70%</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/90 border border-slate-800/90 px-3 py-1.5">
+              <div class="text-[10px] text-slate-400">城市評級</div>
+              <div id="stat-rank" class="font-bold text-purple-300 truncate">C 級小鎮</div>
+            </div>
+          </div>
+
+          <!-- 時間與模擬速度控制 -->
+          <div class="flex items-center flex-wrap gap-1.5">
+            <button
+              type="button"
+              id="btn-toggle-3d"
+              class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25 hover:from-violet-500 hover:to-fuchsia-500 transition active:scale-95"
+            >
+              🛸 3D 城市飛行遊戲
+            </button>
+            <div class="flex items-center rounded-xl bg-slate-950 border border-slate-800 p-0.5">
+              <button type="button" data-speed="0" class="speed-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 transition">
+                暫停
+              </button>
+              <button type="button" data-speed="1" class="speed-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-300 transition">
+                1x
+              </button>
+              <button type="button" data-speed="2" class="speed-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 transition">
+                2x
+              </button>
+              <button type="button" data-speed="4" class="speed-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 transition">
+                4x
+              </button>
+            </div>
+            <button
+              type="button"
+              id="btn-step-week"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition shadow-sm"
+            >
+              推進一週
+            </button>
+            <button
+              type="button"
+              id="btn-save-city"
+              class="px-2.5 py-1.5 rounded-xl text-xs font-medium border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 transition"
+              title="儲存目前城市進度至瀏覽器"
+            >
+              💾 存檔
+            </button>
+            <button
+              type="button"
+              id="btn-load-city"
+              class="px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500 transition"
+              title="讀取上次儲存的城市進度"
+            >
+              📂 讀檔
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- 主工作區：左側建設工具｜中央互動地圖｜右側地塊與市政政策 -->
+      <main class="flex-1 max-w-[1640px] w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <!-- 左側：建設工具箱 -->
+        <section class="lg:col-span-4 xl:col-span-3 rounded-2xl border border-slate-800/90 bg-slate-900/65 p-3.5 space-y-3 shadow-xl">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold text-white">建設與規劃工具</h2>
+              <p id="tool-count-label" class="text-[10px] text-slate-400">共 0 項設施可選</p>
+            </div>
+            <button
+              type="button"
+              id="btn-bulldoze"
+              class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/40 hover:bg-rose-500/25 transition"
+            >
+              🚜 拆除模式
+            </button>
+          </div>
+
+          <!-- 搜尋框 -->
+          <div class="relative">
+            <input
+              type="text"
+              id="tool-search"
+              placeholder="搜尋建築、設施或功能關鍵字..."
+              class="w-full rounded-xl bg-slate-950 border border-slate-800 pl-3 pr-8 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition"
+            />
+            <button
+              type="button"
+              id="btn-clear-search"
+              class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 text-xs"
+            >
+              ✕
+            </button>
+          </div>
+
+          <!-- 分類篩選 -->
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-cat="all" class="cat-btn px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-sky-500/20 text-sky-300 border-sky-400/60 transition">
+              全部
+            </button>
+            <button type="button" data-cat="residential" class="cat-btn px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-slate-900 text-slate-400 border-slate-800 transition">
+              住宅
+            </button>
+            <button type="button" data-cat="commercial" class="cat-btn px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-slate-900 text-slate-400 border-slate-800 transition">
+              商業
+            </button>
+            <button type="button" data-cat="industrial" class="cat-btn px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-slate-900 text-slate-400 border-slate-800 transition">
+              工業
+            </button>
+            <button type="button" data-cat="civic" class="cat-btn px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-slate-900 text-slate-400 border-slate-800 transition">
+              公共
+            </button>
+            <button type="button" data-cat="energy" class="cat-btn px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-slate-900 text-slate-400 border-slate-800 transition">
+              能源
+            </button>
+            <button type="button" data-cat="transport" class="cat-btn px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-slate-900 text-slate-400 border-slate-800 transition">
+              交通
+            </button>
+            <button type="button" data-cat="landmark" class="cat-btn px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-slate-900 text-slate-400 border-slate-800 transition">
+              地標
+            </button>
+          </div>
+
+          <!-- 選取工具詳細資訊 -->
+          <div id="selected-tool-info" class="rounded-xl bg-slate-950/90 border border-slate-800/90 p-3 shadow-inner"></div>
+
+          <!-- 工具清單網格 -->
+          <div id="tools-list" class="grid grid-cols-2 gap-2 max-h-[380px] overflow-y-auto pr-1"></div>
+        </section>
+
+        <!-- 中央：城市地圖與範圍/筆刷/圖層工具列 -->
+        <section class="lg:col-span-5 xl:col-span-6 rounded-2xl border border-slate-800/90 bg-slate-900/65 p-3.5 space-y-3 shadow-xl">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-xs text-slate-400">建設筆刷：</span>
+              <button type="button" data-brush="1" class="brush-btn px-2.5 py-1 rounded-lg text-xs font-medium border bg-indigo-500/20 text-indigo-300 border-indigo-400/60 transition">
+                1×1
+              </button>
+              <button type="button" data-brush="2" class="brush-btn px-2.5 py-1 rounded-lg text-xs font-medium border bg-slate-900 text-slate-300 border-slate-700 transition">
+                2×2
+              </button>
+              <button type="button" data-brush="3" class="brush-btn px-2.5 py-1 rounded-lg text-xs font-medium border bg-slate-900 text-slate-300 border-slate-700 transition">
+                3×3
+              </button>
+              <span class="text-[11px] text-slate-500 hidden md:inline">（支援拖曳連續鋪設）</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <label for="map-layer-select" class="text-xs text-slate-400">視覺圖層：</label>
+              <select
+                id="map-layer-select"
+                class="rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-emerald-400"
+              >
+                <option value="standard">標準規劃圖</option>
+                <option value="power">電力供需圖層</option>
+                <option value="happiness">幸福影響圖層</option>
+                <option value="environment">環境品質圖層</option>
               </select>
             </div>
-          `;
-          document.getElementById("settings-lang-select").onchange = e => {
-            account.lang = e.target.value;
-            saveAccount();
+          </div>
+
+          <!-- 土地範圍調整與擴展 -->
+          <div class="rounded-xl bg-slate-950/85 border border-slate-800/90 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="flex items-center gap-3 flex-1">
+              <span class="text-xs text-slate-300 shrink-0">土地範圍：</span>
+              <input
+                type="range"
+                id="grid-size-slider"
+                min="10"
+                max="26"
+                step="2"
+                value="16"
+                class="w-full accent-emerald-400 cursor-pointer"
+              />
+              <span id="grid-size-label" class="text-xs font-mono font-bold text-emerald-300 shrink-0">16 × 16</span>
+            </div>
+            <button
+              type="button"
+              id="btn-expand-land"
+              class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/50 hover:bg-emerald-500/25 transition shrink-0"
+            >
+              + 擴展土地 (+2)
+            </button>
+          </div>
+
+          <!-- 互動地塊網格容器 -->
+          <div class="rounded-2xl bg-slate-950 border border-slate-800/90 p-2.5 overflow-x-auto shadow-inner">
+            <div id="city-grid" class="grid gap-1 min-w-[300px] w-full select-none"></div>
+          </div>
+
+          <!-- 城市環境與民生平衡進度條 -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+            <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-2">
+              <div class="flex justify-between text-slate-400 mb-1">
+                <span>就業充足率</span>
+                <span id="bar-job-text" class="text-amber-300 font-semibold">100%</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div id="bar-job-fill" class="h-full bg-amber-400 transition-all duration-300" style="width: 100%"></div>
+              </div>
+            </div>
+            <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-2">
+              <div class="flex justify-between text-slate-400 mb-1">
+                <span>電力穩定度</span>
+                <span id="bar-power-text" class="text-yellow-300 font-semibold">100%</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div id="bar-power-fill" class="h-full bg-yellow-400 transition-all duration-300" style="width: 100%"></div>
+              </div>
+            </div>
+            <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-2">
+              <div class="flex justify-between text-slate-400 mb-1">
+                <span>環境綠化度</span>
+                <span id="bar-env-text" class="text-emerald-300 font-semibold">80%</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div id="bar-env-fill" class="h-full bg-emerald-400 transition-all duration-300" style="width: 80%"></div>
+              </div>
+            </div>
+            <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-2">
+              <div class="flex justify-between text-slate-400 mb-1">
+                <span>土地開發率</span>
+                <span id="bar-land-text" class="text-sky-300 font-semibold">0%</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div id="bar-land-fill" class="h-full bg-sky-400 transition-all duration-300" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 市政快捷行動工具列 -->
+          <div class="rounded-xl bg-slate-950/85 border border-slate-800 p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-200">⚡ 市政快捷行動與智慧規劃</span>
+              <span class="text-[11px] text-slate-400">一鍵執行大型城市專案</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button
+                type="button"
+                id="btn-auto-develop"
+                class="px-2.5 py-2 rounded-xl text-xs font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-400/40 hover:bg-indigo-500/25 transition"
+              >
+                🏗️ 智慧開發一區
+              </button>
+              <button
+                type="button"
+                id="btn-batch-upgrade"
+                class="px-2.5 py-2 rounded-xl text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-400/40 hover:bg-amber-500/25 transition"
+              >
+                ⭐ 批次升星 (5棟)
+              </button>
+              <button
+                type="button"
+                id="btn-green-campaign"
+                class="px-2.5 py-2 rounded-xl text-xs font-medium bg-teal-500/15 text-teal-300 border border-teal-400/40 hover:bg-teal-500/25 transition"
+              >
+                🌿 全城綠化 ($600)
+              </button>
+              <button
+                type="button"
+                id="btn-festival"
+                class="px-2.5 py-2 rounded-xl text-xs font-medium bg-pink-500/15 text-pink-300 border border-pink-400/40 hover:bg-pink-500/25 transition"
+              >
+                🎉 嘉年華 ($800)
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 右側：地塊詳情、稅率與政策、公債與城市日誌 -->
+        <aside class="lg:col-span-3 space-y-4">
+          <!-- 選取地塊資訊 -->
+          <div class="rounded-2xl border border-slate-800/90 bg-slate-900/65 p-3.5 space-y-2 shadow-xl">
+            <h2 class="text-sm font-bold text-white">地塊資訊與建築升星</h2>
+            <div id="selected-cell-info" class="rounded-xl bg-slate-950/85 border border-slate-800 p-3"></div>
+          </div>
+
+          <!-- 稅率與市政政策 -->
+          <div class="rounded-2xl border border-slate-800/90 bg-slate-900/65 p-3.5 space-y-3 shadow-xl">
+            <h2 class="text-sm font-bold text-white">稅率與市政政策</h2>
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300">一般稅率調整</span>
+                <span id="tax-rate-label" class="font-mono font-bold text-amber-300">100%</span>
+              </div>
+              <input
+                type="range"
+                id="tax-rate-slider"
+                min="60"
+                max="150"
+                step="5"
+                value="100"
+                class="w-full accent-amber-400 cursor-pointer"
+              />
+            </div>
+
+            <div class="space-y-2 text-xs text-slate-200">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="policy-green" class="rounded accent-emerald-400" />
+                <span>綠色能源補貼（綠能維護 -20%）</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="policy-business" class="rounded accent-emerald-400" />
+                <span>招商引資優惠（工商營收 +15%）</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="policy-transit" class="rounded accent-emerald-400" />
+                <span>大眾運輸強化（交通幸福 +2）</span>
+              </label>
+            </div>
+
+            <!-- 公債與額外狀態 -->
+            <div class="pt-2 border-t border-slate-800 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-400">市政公債餘額</span>
+                <span id="stat-debt" class="font-semibold text-rose-300">$0</span>
+              </div>
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-400">已建設施總數</span>
+                <span id="stat-built" class="font-semibold text-slate-200">0 處</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  id="btn-issue-bond"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-400/40 hover:bg-amber-500/25 transition"
+                >
+                  發行公債 +$5,000
+                </button>
+                <button
+                  type="button"
+                  id="btn-repay-bond"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/40 hover:bg-emerald-500/25 transition"
+                >
+                  償還公債 -$5,000
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 城市成就與里程碑 -->
+          <div class="rounded-2xl border border-slate-800/90 bg-slate-900/65 p-3.5 space-y-2 shadow-xl">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-white">🏆 城市里程碑與獎勵</h2>
+              <span id="milestone-progress" class="text-[11px] font-bold text-amber-300">0 / 8</span>
+            </div>
+            <div id="milestones-list" class="space-y-1.5 max-h-[175px] overflow-y-auto pr-1"></div>
+          </div>
+
+          <!-- 城市動態日誌 -->
+          <div class="rounded-2xl border border-slate-800/90 bg-slate-900/65 p-3.5 space-y-2 shadow-xl">
+            <h2 class="text-sm font-bold text-white">城市動態日誌</h2>
+            <div id="city-logs" class="space-y-1.5 max-h-[200px] overflow-y-auto pr-1"></div>
+          </div>
+        </aside>
+      </main>
+
+      <!-- 全螢幕 3D 城市穿梭遊戲視窗 -->
+      <div
+        id="game-3d-modal"
+        class="hidden fixed inset-0 z-50 bg-slate-950 flex flex-col"
+      >
+        <!-- 3D 遊戲頂部 HUD 狀態列 -->
+        <div class="border-b border-slate-800 bg-slate-900/95 backdrop-blur px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 z-10">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-violet-500/20 border border-violet-400/40 flex items-center justify-center text-lg">
+              🛸
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-white">3D 城市穿梭飛行挑戰（即時同步你的 2D 城市建築）</h2>
+              <p class="text-[11px] text-slate-400 hidden sm:block">
+                WASD / 方向鍵飛行 · 空白鍵上升 / Shift 下降 · E 鍵渦輪衝刺 · 滑鼠拖曳旋轉鏡頭 · 穿越能量環賺取市政資金！
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center flex-wrap gap-2 text-xs">
+            <div class="px-3 py-1 rounded-xl bg-slate-950 border border-violet-500/40 text-violet-300 font-bold">
+              能量積分：<span id="game3d-score">0</span>
+            </div>
+            <div class="px-3 py-1 rounded-xl bg-slate-950 border border-amber-500/40 text-amber-300 font-bold">
+              連擊：<span id="game3d-combo">x1</span>
+            </div>
+            <div class="px-3 py-1 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-300 font-bold">
+              已入帳資金：+$<span id="game3d-earned">0</span>
+            </div>
+            <button
+              type="button"
+              id="btn-3d-daynight"
+              class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-amber-200 border border-slate-700 hover:border-amber-400/50 transition"
+            >
+              🌙 切換日/夜景
+            </button>
+            <button
+              type="button"
+              id="btn-3d-reset-pos"
+              class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-200 border border-slate-700 hover:border-slate-500 transition"
+            >
+              重置位置
+            </button>
+            <button
+              type="button"
+              id="btn-close-3d"
+              class="px-3 py-1.5 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/50 font-bold hover:bg-rose-500/30 transition"
+            >
+              ✕ 返回 2D 規劃
+            </button>
+          </div>
+        </div>
+
+        <!-- 3D 遊戲畫布容器與觸控操作覆蓋層 -->
+        <div id="game3d-canvas-container" class="relative flex-1 w-full h-full overflow-hidden bg-slate-950">
+          <!-- 左下角飛行高度與速度儀表 -->
+          <div class="absolute top-3 left-3 pointer-events-none bg-slate-950/75 backdrop-blur-md border border-slate-800/90 rounded-2xl px-3.5 py-2.5 text-xs space-y-1">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">飛行遙測儀表</div>
+            <div class="flex items-center gap-4">
+              <div>
+                <span class="text-slate-400">高度：</span>
+                <span id="hud-altitude" class="font-mono font-bold text-sky-300">12.0 m</span>
+              </div>
+              <div>
+                <span class="text-slate-400">速度：</span>
+                <span id="hud-speed" class="font-mono font-bold text-emerald-300">0 km/h</span>
+              </div>
+              <div>
+                <span class="text-slate-400">剩餘能量環：</span>
+                <span id="hud-rings" class="font-mono font-bold text-fuchsia-300">12</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 行動裝置 / 滑鼠點擊虛擬飛行控制鈕 -->
+          <div class="absolute bottom-4 left-4 right-4 flex items-end justify-between pointer-events-none">
+            <!-- 方向鍵盤 -->
+            <div class="grid grid-cols-3 gap-1.5 pointer-events-auto bg-slate-950/60 backdrop-blur p-2 rounded-2xl border border-slate-800/80">
+              <div></div>
+              <button type="button" data-fly="forward" class="fly-pad-btn w-11 h-11 rounded-xl bg-slate-800/90 active:bg-violet-600 text-white font-bold text-sm border border-slate-700">▲</button>
+              <div></div>
+              <button type="button" data-fly="left" class="fly-pad-btn w-11 h-11 rounded-xl bg-slate-800/90 active:bg-violet-600 text-white font-bold text-sm border border-slate-700">◀</button>
+              <button type="button" data-fly="backward" class="fly-pad-btn w-11 h-11 rounded-xl bg-slate-800/90 active:bg-violet-600 text-white font-bold text-sm border border-slate-700">▼</button>
+              <button type="button" data-fly="right" class="fly-pad-btn w-11 h-11 rounded-xl bg-slate-800/90 active:bg-violet-600 text-white font-bold text-sm border border-slate-700">▶</button>
+            </div>
+
+            <!-- 升降與加速按鈕 -->
+            <div class="flex flex-col gap-1.5 pointer-events-auto bg-slate-950/60 backdrop-blur p-2 rounded-2xl border border-slate-800/80">
+              <button type="button" data-fly="up" class="fly-pad-btn px-3.5 py-2.5 rounded-xl bg-sky-500/20 active:bg-sky-500 text-sky-200 font-bold text-xs border border-sky-400/40">
+                ⬆ 上升
+              </button>
+              <button type="button" data-fly="boost" class="fly-pad-btn px-3.5 py-2.5 rounded-xl bg-amber-500/20 active:bg-amber-500 text-amber-200 font-bold text-xs border border-amber-400/40">
+                ⚡ 渦輪衝刺
+              </button>
+              <button type="button" data-fly="down" class="fly-pad-btn px-3.5 py-2.5 rounded-xl bg-slate-800/90 active:bg-slate-600 text-slate-200 font-bold text-xs border border-slate-700">
+                ⬇ 下降
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        // ==========================================
+        // 1. 通用提示通知（取代原生 alert）
+        // ==========================================
+        function showToast(message, type = 'info') {
+          const container = document.getElementById('toast-container');
+          if (!container) return;
+          const colors = {
+            info: 'border-sky-400/50 bg-slate-900/95 text-sky-200',
+            success: 'border-emerald-400/50 bg-slate-900/95 text-emerald-200',
+            warning: 'border-amber-400/50 bg-slate-900/95 text-amber-200',
+            error: 'border-rose-400/50 bg-slate-900/95 text-rose-200',
           };
-        } else if (kind === "events") {
-          titleEl.textContent = "七日星靈活動（需完成當日任務條件方可領取）";
-          const ev = account.events;
-          const completed = ev.dayProgress >= ev.dayTarget;
-          const claimed = ev.claimedDays.includes(ev.day);
-          bodyEl.innerHTML = `
-            <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
-              <div class="font-bold text-amber-300">第 ${ev.day} 天事件：討伐幻獸 ${ev.dayProgress} / ${ev.dayTarget} 隻</div>
-              <div class="text-xs text-slate-300">獎勵：2★ 星幣 x15 與 五亡星幣 x1</div>
-              <button id="btn-claim-day-event" ${!completed || claimed ? "disabled" : ""} class="px-4 py-2 rounded-lg font-bold text-xs ${
-                !completed || claimed ? "bg-slate-800 text-slate-500 cursor-not-allowed" : "bg-emerald-600 hover:bg-emerald-500 text-white"
-              }">
-                ${claimed ? "本日獎勵已領取" : completed ? "領取第 " + ev.day + " 天獎勵" : "尚未完成任務條件（不可領取）"}
+          const el = document.createElement('div');
+          el.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+          el.textContent = message;
+          container.appendChild(el);
+          setTimeout(() => {
+            el.style.opacity = '0';
+            el.style.transform = 'translateY(6px)';
+            setTimeout(() => el.remove(), 300);
+          }, 2600);
+        }
+
+        // ==========================================
+        // 2. 城市建設與地標資料庫（136 項）
+        // ==========================================
+        const BASE_TOOLS = {
+          road: { id: 'road', name: '柏油道路', cat: 'transport', icon: '🛣️', cost: 20, upkeep: 1, pop: 0, jobs: 0, power: 0, income: 0, happy: 1, env: -1, color: '#334155', height3d: 0.15, desc: '連接各區域的基礎道路，微幅提升通行便利性。' },
+          avenue: { id: 'avenue', name: '林蔭大道', cat: 'transport', icon: '🌳', cost: 60, upkeep: 3, pop: 0, jobs: 0, power: -1, income: 2, happy: 3, env: 2, color: '#1e293b', height3d: 0.25, desc: '雙向景觀大道，兼具交通與綠化美化效果。' },
+          metro: { id: 'metro', name: '捷運轉運站', cat: 'transport', icon: '🚇', cost: 450, upkeep: 22, pop: 0, jobs: 15, power: -12, income: 35, happy: 6, env: 3, color: '#0284c7', height3d: 1.8, desc: '高運量軌道樞紐，大幅舒緩交通並帶動周邊人潮。' },
+          skytrain: { id: 'skytrain', name: '高架單軌站', cat: 'transport', icon: '🚝', cost: 620, upkeep: 28, pop: 0, jobs: 20, power: -15, income: 48, happy: 7, env: 2, color: '#2563eb', height3d: 2.6, desc: '穿梭於摩天大樓之間的空中軌道車站。' },
+          cablecar: { id: 'cablecar', name: '都市空中纜車', cat: 'transport', icon: '🚡', cost: 520, upkeep: 20, pop: 0, jobs: 14, power: -8, income: 55, happy: 8, env: 3, color: '#7c3aed', height3d: 3.2, desc: '兼具觀光與通勤功能的空中纜車索道站。' },
+          harbor: { id: 'harbor', name: '國際貨運港', cat: 'transport', icon: '🚢', cost: 1100, upkeep: 45, pop: 0, jobs: 65, power: -25, income: 140, happy: 2, env: -6, color: '#0369a1', height3d: 2.2, desc: '促進進出口貿易，帶來高額商業與稅收成長。' },
+          airport: { id: 'airport', name: '國際航空樞紐', cat: 'transport', icon: '✈️', cost: 2400, upkeep: 95, pop: 0, jobs: 140, power: -55, income: 310, happy: 5, env: -12, color: '#4f46e5', height3d: 3.0, desc: '世界級航空門戶，大幅提升城市評級與觀光營收。' },
+
+          house: { id: 'house', name: '溫馨獨棟住宅', cat: 'residential', icon: '🏡', cost: 100, upkeep: 2, pop: 18, jobs: 0, power: -4, income: 12, happy: 3, env: 1, color: '#10b981', height3d: 1.4, desc: '適合小家庭居住的舒適住宅區。' },
+          apartment: { id: 'apartment', name: '現代公寓大廈', cat: 'residential', icon: '🏢', cost: 320, upkeep: 10, pop: 65, jobs: 2, power: -14, income: 42, happy: 2, env: -2, color: '#059669', height3d: 3.8, desc: '中高密度集合住宅，有效容納更多市民。' },
+          eco_villa: { id: 'eco_villa', name: '生態綠能別墅', cat: 'residential', icon: '🌿', cost: 480, upkeep: 12, pop: 45, jobs: 0, power: -4, income: 58, happy: 8, env: 5, color: '#34d399', height3d: 2.0, desc: '配備屋頂太陽能與雨水回收的高品質社區。' },
+          vertical_forest: { id: 'vertical_forest', name: '垂直森林住宅塔', cat: 'residential', icon: '🌲', cost: 1250, upkeep: 38, pop: 180, jobs: 8, power: -26, income: 165, happy: 10, env: 8, color: '#047857', height3d: 6.4, desc: '外牆種滿喬木與灌木的指標性生態摩天住宅。' },
+          smart_condo: { id: 'smart_condo', name: 'AI 智慧雲端社區', cat: 'residential', icon: '🏙️', cost: 1650, upkeep: 52, pop: 260, jobs: 15, power: -38, income: 230, happy: 9, env: 2, color: '#0d9488', height3d: 7.2, desc: '全自動化能源管理與高密度未來生活圈。' },
+
+          shop: { id: 'shop', name: '街角便利商店', cat: 'commercial', icon: '🏪', cost: 140, upkeep: 5, pop: 0, jobs: 14, power: -5, income: 28, happy: 3, env: 0, color: '#38bdf8', height3d: 1.5, desc: '滿足居民日常採買需求，提供基礎服務業職位。' },
+          mall: { id: 'mall', name: '大型購物中心', cat: 'commercial', icon: '🏬', cost: 580, upkeep: 24, pop: 0, jobs: 65, power: -24, income: 115, happy: 7, env: -3, color: '#0284c7', height3d: 3.4, desc: '集結影城、美食街與旗艦品牌的綜合商場。' },
+          office: { id: 'office', name: '金融商貿大樓', cat: 'commercial', icon: '🏦', cost: 980, upkeep: 38, pop: 0, jobs: 110, power: -35, income: 210, happy: 4, env: -2, color: '#3b82f6', height3d: 6.8, desc: '高薪白領匯聚的金融核心，創造可觀稅收。' },
+          night_market: { id: 'night_market', name: '繁華觀光夜市', cat: 'commercial', icon: '🏮', cost: 420, upkeep: 16, pop: 0, jobs: 48, power: -14, income: 96, happy: 11, env: -2, color: '#f59e0b', height3d: 1.6, desc: '充滿在地美食與活力氛圍的夜間經濟熱點。' },
+          tech_hub: { id: 'tech_hub', name: 'AI 軟體研發園區', cat: 'commercial', icon: '💻', cost: 1480, upkeep: 55, pop: 0, jobs: 165, power: -48, income: 320, happy: 8, env: 1, color: '#6366f1', height3d: 5.2, desc: '高附加價值科技總部，帶動全城創新能量。' },
+
+          factory: { id: 'factory', name: '輕工業加工廠', cat: 'industrial', icon: '🏭', cost: 260, upkeep: 12, pop: 0, jobs: 45, power: -18, income: 75, happy: -4, env: -8, color: '#d97706', height3d: 2.5, desc: '提供大量就業與穩定產值，但會產生些微空污。' },
+          logistics: { id: 'logistics', name: '智慧物流中心', cat: 'industrial', icon: '📦', cost: 520, upkeep: 20, pop: 0, jobs: 72, power: -22, income: 128, happy: -1, env: -3, color: '#b45309', height3d: 2.8, desc: '自動化倉儲與配送樞紐，提升商業供應效率。' },
+          drone_port: { id: 'drone_port', name: '無人機物流港', cat: 'industrial', icon: '🚁', cost: 880, upkeep: 34, pop: 0, jobs: 95, power: -30, income: 195, happy: 3, env: 1, color: '#0891b2', height3d: 3.5, desc: '低碳排空中貨運基地，快速連結全城配送。' },
+          semiconductor: { id: 'semiconductor', name: '晶圓半導體廠', cat: 'industrial', icon: '🔬', cost: 2100, upkeep: 85, pop: 0, jobs: 220, power: -75, income: 480, happy: 2, env: -6, color: '#4338ca', height3d: 4.5, desc: '高精密先進製程園區，城市經濟成長引擎。' },
+
+          park: { id: 'park', name: '社區綠意公園', cat: 'civic', icon: '🌲', cost: 90, upkeep: 4, pop: 0, jobs: 2, power: -1, income: 0, happy: 7, env: 8, color: '#22c55e', height3d: 0.6, desc: '提供市民休憩散步空間，淨化空氣並提升幸福感。' },
+          botanical: { id: 'botanical', name: '玻璃溫室植物園', cat: 'civic', icon: '🌺', cost: 460, upkeep: 18, pop: 0, jobs: 18, power: -10, income: 32, happy: 11, env: 14, color: '#16a34a', height3d: 2.4, desc: '珍稀植物保育與生態教育殿堂。' },
+          school: { id: 'school', name: '市立雙語學校', cat: 'civic', icon: '🏫', cost: 340, upkeep: 16, pop: 0, jobs: 24, power: -10, income: 8, happy: 8, env: 2, color: '#eab308', height3d: 2.3, desc: '培養未來人才，大幅提升家庭居住滿意度。' },
+          hospital: { id: 'hospital', name: '綜合智慧醫院', cat: 'civic', icon: '🏥', cost: 780, upkeep: 36, pop: 0, jobs: 68, power: -28, income: 25, happy: 12, env: 1, color: '#ef4444', height3d: 4.2, desc: '全天候緊急醫療與健康照護中心。' },
+          police: { id: 'police', name: '智慧治安警政署', cat: 'civic', icon: '🚓', cost: 360, upkeep: 18, pop: 0, jobs: 28, power: -10, income: 5, happy: 7, env: 0, color: '#2563eb', height3d: 2.4, desc: '維護城市安全秩序，讓居民安居樂業。' },
+          fire_station: { id: 'fire_station', name: '防災救護指揮中心', cat: 'civic', icon: '🚒', cost: 380, upkeep: 18, pop: 0, jobs: 26, power: -10, income: 5, happy: 7, env: 0, color: '#dc2626', height3d: 2.4, desc: '快速應變災害事故，提升全城安全指數。' },
+          water_plant: { id: 'water_plant', name: '現代化淨水廠', cat: 'civic', icon: '💧', cost: 440, upkeep: 18, pop: 0, jobs: 20, power: -16, income: 22, happy: 6, env: 9, color: '#06b6d4', height3d: 2.1, desc: '確保全城潔淨飲用水供應與水質循環。' },
+
+          solar: { id: 'solar', name: '太陽能光電場', cat: 'energy', icon: '☀️', cost: 320, upkeep: 10, pop: 0, jobs: 8, power: 45, income: 10, happy: 2, env: 6, color: '#facc15', height3d: 0.7, desc: '零碳排再生能源，白天穩定輸出潔淨電力。' },
+          wind: { id: 'wind', name: '離岸風力發電機', cat: 'energy', icon: '🌬️', cost: 480, upkeep: 14, pop: 0, jobs: 10, power: 70, income: 15, happy: 3, env: 8, color: '#38bdf8', height3d: 4.8, desc: '高聳風力渦輪機，兼顧環保與高發電效率。' },
+          hydro: { id: 'hydro', name: '潮汐水力發電站', cat: 'energy', icon: '🌊', cost: 850, upkeep: 25, pop: 0, jobs: 22, power: 130, income: 28, happy: 4, env: 7, color: '#0284c7', height3d: 3.0, desc: '穩定基載綠能設施，為大型城市提供充沛電力。' },
+          battery: { id: 'battery', name: '超大型儲能電站', cat: 'energy', icon: '🔋', cost: 620, upkeep: 16, pop: 0, jobs: 12, power: 90, income: 24, happy: 2, env: 4, color: '#10b981', height3d: 2.2, desc: '調節電網尖離峰負載，防止城市跳電。' },
+          fusion: { id: 'fusion', name: '乾淨核融合反應爐', cat: 'energy', icon: '⚛️', cost: 2800, upkeep: 90, pop: 0, jobs: 85, power: 420, income: 95, happy: 5, env: 10, color: '#a855f7', height3d: 5.5, desc: '劃時代終極清潔能源，單座即可供應整座大都會。' },
+
+          sky_tower: { id: 'sky_tower', name: '雲端觀景摩天塔', cat: 'landmark', icon: '🗼', cost: 1800, upkeep: 60, pop: 0, jobs: 80, power: -35, income: 260, happy: 15, env: 2, color: '#ec4899', height3d: 9.5, desc: '全城最高地標建築，3D 飛行模式下極具視覺震撼！' },
+          aquarium: { id: 'aquarium', name: '深海生態水族館', cat: 'landmark', icon: '🐠', cost: 1350, upkeep: 45, pop: 0, jobs: 55, power: -28, income: 190, happy: 14, env: 6, color: '#0ea5e9', height3d: 3.4, desc: '巨型海底隧道與海洋保育中心，吸引大批遊客。' },
+          theater: { id: 'theater', name: '城市藝術大劇院', cat: 'landmark', icon: '🎭', cost: 1150, upkeep: 40, pop: 0, jobs: 45, power: -22, income: 145, happy: 13, env: 3, color: '#f43f5e', height3d: 3.6, desc: '世界級交響樂與舞台劇殿堂，提升文化氣息。' },
+          space_center: { id: 'space_center', name: '航太科技發射中心', cat: 'landmark', icon: '🚀', cost: 3500, upkeep: 120, pop: 0, jobs: 180, power: -85, income: 520, happy: 18, env: -4, color: '#8b5cf6', height3d: 8.2, desc: '火箭發射台與深空探索基地，象徵人類文明巔峰！' },
+          hot_spring: { id: 'hot_spring', name: '日式溫泉度假會館', cat: 'landmark', icon: '♨️', cost: 920, upkeep: 30, pop: 20, jobs: 42, power: -16, income: 140, happy: 14, env: 7, color: '#fb7185', height3d: 2.2, desc: '結合自然湯泉與庭園美學的療癒度假勝地。' },
+        };
+
+        // 動態擴充 100 項主題變體設施，使工具總數達 136 項
+        function buildFullCatalog() {
+          const catalog = { ...BASE_TOOLS };
+          const templates = [
+            { cat: 'residential', prefix: '星河', suffix: '景觀華廈', icon: '🏘️', cost: 280, upkeep: 9, pop: 55, jobs: 2, power: -12, income: 38, happy: 4, env: 1, color: '#10b981', h: 3.2 },
+            { cat: 'residential', prefix: '湖畔', suffix: '養生莊園', icon: '🏡', cost: 410, upkeep: 11, pop: 48, jobs: 4, power: -9, income: 52, happy: 7, env: 4, color: '#34d399', h: 2.1 },
+            { cat: 'commercial', prefix: '數位', suffix: '文創市集', icon: '🛍️', cost: 360, upkeep: 14, pop: 0, jobs: 42, power: -14, income: 84, happy: 6, env: 1, color: '#38bdf8', h: 2.4 },
+            { cat: 'commercial', prefix: '環球', suffix: '貿易會展館', icon: '🏛️', cost: 890, upkeep: 34, pop: 0, jobs: 95, power: -30, income: 185, happy: 6, env: -1, color: '#3b82f6', h: 4.4 },
+            { cat: 'industrial', prefix: '綠能', suffix: '電動車組裝廠', icon: '🚗', cost: 760, upkeep: 28, pop: 0, jobs: 92, power: -32, income: 175, happy: 1, env: -2, color: '#f59e0b', h: 3.1 },
+            { cat: 'industrial', prefix: '生技', suffix: '製藥研發中心', icon: '🧬', cost: 1180, upkeep: 44, pop: 0, jobs: 115, power: -38, income: 255, happy: 4, env: 1, color: '#6366f1', h: 4.0 },
+            { cat: 'civic', prefix: '市立', suffix: '數位圖書館', icon: '📚', cost: 310, upkeep: 12, pop: 0, jobs: 18, power: -8, income: 12, happy: 8, env: 3, color: '#eab308', h: 2.5 },
+            { cat: 'civic', prefix: '全民', suffix: '室內運動中心', icon: '🏟️', cost: 540, upkeep: 22, pop: 0, jobs: 34, power: -18, income: 44, happy: 10, env: 2, color: '#22c55e', h: 3.0 },
+            { cat: 'energy', prefix: '地熱', suffix: '深層發電井', icon: '🌋', cost: 690, upkeep: 20, pop: 0, jobs: 16, power: 105, income: 22, happy: 3, env: 6, color: '#f97316', h: 2.8 },
+            { cat: 'transport', prefix: '智慧', suffix: '無人巴士總站', icon: '🚌', cost: 290, upkeep: 12, pop: 0, jobs: 18, power: -8, income: 28, happy: 5, env: 4, color: '#0ea5e9', h: 1.8 },
+            { cat: 'landmark', prefix: '黃金', suffix: '摩天輪樂園', icon: '🎡', cost: 1280, upkeep: 42, pop: 0, jobs: 58, power: -26, income: 185, happy: 14, env: 2, color: '#ec4899', h: 6.2 },
+            { cat: 'landmark', prefix: '未來', suffix: '全息博物館', icon: '🛸', cost: 1420, upkeep: 48, pop: 0, jobs: 62, power: -30, income: 205, happy: 13, env: 3, color: '#8b5cf6', h: 4.8 },
+          ];
+          const districts = ['第一', '第二', '東區', '西區', '南港', '北辰', '中央', '海灣', '星光'];
+          let count = 0;
+          for (let d = 0; d < districts.length; d++) {
+            for (let t = 0; t < templates.length; t++) {
+              if (count >= 100) break;
+              const tpl = templates[t];
+              const scale = 1 + (d % 3) * 0.15;
+              const id = `ext_${tpl.cat}_${count}`;
+              catalog[id] = {
+                id,
+                name: `${districts[d]}${tpl.prefix}${tpl.suffix}`,
+                cat: tpl.cat,
+                icon: tpl.icon,
+                cost: Math.round(tpl.cost * scale),
+                upkeep: Math.round(tpl.upkeep * scale),
+                pop: Math.round(tpl.pop * scale),
+                jobs: Math.round(tpl.jobs * scale),
+                power: Math.round(tpl.power * scale),
+                income: Math.round(tpl.income * scale),
+                happy: tpl.happy,
+                env: tpl.env,
+                color: tpl.color,
+                height3d: +(tpl.h * (0.9 + (d % 4) * 0.15)).toFixed(2),
+                desc: `${districts[d]}特色規劃項目，提供均衡的${tpl.prefix}機能與城市加成。`,
+              };
+              count++;
+            }
+          }
+          return catalog;
+        }
+
+        const TOOLS = buildFullCatalog();
+        const TOOL_KEYS = Object.keys(TOOLS);
+
+        // ==========================================
+        // 3. 城市成就里程碑定義
+        // ==========================================
+        const MILESTONES = [
+          { id: 'm1', title: '奠基之城', desc: '建造至少 10 處設施', reward: 600, check: (s) => s.builtCount >= 10 },
+          { id: 'm2', title: '初具規模', desc: '城市人口突破 300 人', reward: 1000, check: (s) => s.pop >= 300 },
+          { id: 'm3', title: '活力都會', desc: '城市人口突破 1,200 人', reward: 2500, check: (s) => s.pop >= 1200 },
+          { id: 'm4', title: '幸福宜居城', desc: '市民幸福度達到 85% 以上', reward: 1500, check: (s) => s.happiness >= 85 && s.builtCount >= 8 },
+          { id: 'm5', title: '財政盈餘專家', desc: '單週淨收入超過 +$800', reward: 1800, check: (s) => s.netIncome >= 800 },
+          { id: 'm6', title: '綠能先鋒', desc: '總發電量超過 300 單位', reward: 1600, check: (s) => s.powerSupply >= 300 },
+          { id: 'm7', title: '疆域擴張者', desc: '土地範圍擴展至 20×20 以上', reward: 2000, check: (s) => s.gridSize >= 20 },
+          { id: 'm8', title: '國際大都會', desc: '達成 S 級城市評級', reward: 5000, check: (s) => s.rankCode === 'S' },
+        ];
+
+        // ==========================================
+        // 4. 城市模擬器核心狀態
+        // ==========================================
+        const state = {
+          week: 1,
+          funds: 8500,
+          debt: 0,
+          gridSize: 16,
+          grid: [],
+          selectedTool: 'road',
+          bulldozeMode: false,
+          brushSize: 1,
+          activeCategory: 'all',
+          searchQuery: '',
+          mapLayer: 'standard',
+          selectedCell: null,
+          simSpeed: 1,
+          taxRate: 100,
+          policies: {
+            green: false,
+            business: false,
+            transit: false,
+          },
+          metrics: {
+            pop: 0,
+            jobs: 0,
+            powerSupply: 0,
+            powerDemand: 0,
+            happiness: 70,
+            envScore: 80,
+            netIncome: 0,
+            builtCount: 0,
+            rankCode: 'C',
+            rankLabel: 'C 級小鎮',
+          },
+          unlockedMilestones: {},
+          logs: [],
+          isDraggingPaint: false,
+        };
+
+        // 初始化空白網格
+        function createEmptyGrid(size) {
+          const arr = [];
+          for (let r = 0; r < size; r++) {
+            const row = [];
+            for (let c = 0; c < size; c++) {
+              row.push(null);
+            }
+            arr.push(row);
+          }
+          return arr;
+        }
+
+        // 建立預設示範起手小鎮，讓 2D 與 3D 一開始就有建築可看可飛
+        function seedStarterTown() {
+          const size = state.gridSize;
+          state.grid = createEmptyGrid(size);
+          const mid = Math.floor(size / 2);
+          for (let c = mid - 3; c <= mid + 3; c++) {
+            state.grid[mid][c] = { toolId: 'road', level: 1 };
+          }
+          for (let r = mid - 2; r <= mid + 2; r++) {
+            state.grid[r][mid] = { toolId: 'road', level: 1 };
+          }
+          state.grid[mid - 1][mid - 2] = { toolId: 'house', level: 1 };
+          state.grid[mid - 1][mid - 1] = { toolId: 'apartment', level: 1 };
+          state.grid[mid - 1][mid + 1] = { toolId: 'shop', level: 1 };
+          state.grid[mid + 1][mid - 2] = { toolId: 'park', level: 1 };
+          state.grid[mid + 1][mid - 1] = { toolId: 'solar', level: 1 };
+          state.grid[mid + 1][mid + 1] = { toolId: 'office', level: 1 };
+          state.grid[mid - 2][mid + 2] = { toolId: 'sky_tower', level: 1 };
+        }
+
+        function addLog(text, tone = 'neutral') {
+          state.logs.unshift({
+            week: state.week,
+            text,
+            tone,
+          });
+          if (state.logs.length > 40) state.logs.pop();
+          renderLogs();
+        }
+
+        // ==========================================
+        // 5. 經濟、人口、能源與評級計算引擎
+        // ==========================================
+        function recalculateMetrics() {
+          let pop = 0;
+          let jobs = 0;
+          let powerSupply = 0;
+          let powerDemand = 0;
+          let rawIncome = 0;
+          let totalUpkeep = 0;
+          let happyBonus = 0;
+          let envDelta = 0;
+          let builtCount = 0;
+
+          const size = state.gridSize;
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              const cell = state.grid[r][c];
+              if (!cell) continue;
+              const tool = TOOLS[cell.toolId];
+              if (!tool) continue;
+
+              builtCount++;
+              const lvMult = 1 + (cell.level - 1) * 0.35;
+              pop += Math.round(tool.pop * lvMult);
+              jobs += Math.round(tool.jobs * lvMult);
+
+              if (tool.power >= 0) {
+                powerSupply += Math.round(tool.power * lvMult);
+              } else {
+                powerDemand += Math.round(Math.abs(tool.power) * (1 + (cell.level - 1) * 0.2));
+              }
+
+              let itemIncome = tool.income * lvMult;
+              if (state.policies.business && (tool.cat === 'commercial' || tool.cat === 'industrial')) {
+                itemIncome *= 1.15;
+              }
+              rawIncome += itemIncome;
+
+              let itemUpkeep = tool.upkeep * (1 + (cell.level - 1) * 0.2);
+              if (state.policies.green && (tool.cat === 'energy' || tool.env > 0)) {
+                itemUpkeep *= 0.8;
+              }
+              totalUpkeep += itemUpkeep;
+
+              happyBonus += tool.happy * (1 + (cell.level - 1) * 0.15);
+              if (state.policies.transit && tool.cat === 'transport') {
+                happyBonus += 2;
+              }
+              envDelta += tool.env;
+            }
+          }
+
+          // 稅率影響
+          const taxMult = state.taxRate / 100;
+          const taxPenalty = (state.taxRate - 100) * 0.22;
+
+          // 供電與就業比
+          const powerRatio = powerDemand === 0 ? 1 : Math.min(1.2, powerSupply / powerDemand);
+          const powerShortagePenalty = powerSupply < powerDemand ? Math.min(28, (powerDemand - powerSupply) * 0.4) : 0;
+
+          const jobRatio = pop === 0 ? 1 : Math.min(1.2, jobs / Math.max(1, pop * 0.55));
+          const unemploymentPenalty = pop > 0 && jobs < pop * 0.45 ? 10 : 0;
+
+          const envScore = Math.max(5, Math.min(100, Math.round(72 + envDelta * 0.6)));
+          const baseHappy = 62 + happyBonus * 0.45 + (envScore - 60) * 0.25 - taxPenalty - powerShortagePenalty - unemploymentPenalty;
+          const happiness = Math.max(10, Math.min(100, Math.round(baseHappy)));
+
+          // 有效營收受供電與幸福度影響
+          const efficiency = (powerSupply < powerDemand ? 0.65 : 1.0) * (0.7 + (happiness / 100) * 0.45);
+          const debtInterest = Math.round(state.debt * 0.015);
+          const netIncome = Math.round(rawIncome * taxMult * efficiency - totalUpkeep - debtInterest);
+
+          // 城市評級計算
+          const score = pop * 1.2 + jobs * 1.5 + builtCount * 18 + happiness * 12 + Math.max(0, netIncome);
+          let rankCode = 'C';
+          let rankLabel = 'C 級小鎮';
+          if (score >= 9500) {
+            rankCode = 'S';
+            rankLabel = 'S 級國際大都會';
+          } else if (score >= 5200) {
+            rankCode = 'A';
+            rankLabel = 'A 級現代都會';
+          } else if (score >= 2200) {
+            rankCode = 'B';
+            rankLabel = 'B 級新興城市';
+          }
+
+          state.metrics = {
+            pop,
+            jobs,
+            powerSupply,
+            powerDemand,
+            happiness,
+            envScore,
+            netIncome,
+            builtCount,
+            rankCode,
+            rankLabel,
+          };
+
+          checkMilestones();
+          updateTopStatsUI();
+        }
+
+        function checkMilestones() {
+          const summary = {
+            ...state.metrics,
+            gridSize: state.gridSize,
+          };
+          let newlyUnlocked = false;
+          MILESTONES.forEach((m) => {
+            if (!state.unlockedMilestones[m.id] && m.check(summary)) {
+              state.unlockedMilestones[m.id] = true;
+              state.funds += m.reward;
+              newlyUnlocked = true;
+              addLog(`🏆 達成里程碑「${m.title}」！獲得獎勵金 +$${m.reward.toLocaleString()}`, 'success');
+              showToast(`🏆 成就解鎖：${m.title} (+$${m.reward})`, 'success');
+            }
+          });
+          if (newlyUnlocked) renderMilestones();
+        }
+
+        // ==========================================
+        // 6. 建設、拆除、升星與土地擴展互動
+        // ==========================================
+        function applyBrushAt(centerR, centerC) {
+          const half = Math.floor(state.brushSize / 2);
+          const startR = centerR - half;
+          const startC = centerC - half;
+          let changed = 0;
+          let totalCost = 0;
+
+          if (state.bulldozeMode) {
+            for (let r = startR; r < startR + state.brushSize; r++) {
+              for (let c = startC; c < startC + state.brushSize; c++) {
+                if (r < 0 || c < 0 || r >= state.gridSize || c >= state.gridSize) continue;
+                const existing = state.grid[r][c];
+                if (existing) {
+                  const t = TOOLS[existing.toolId];
+                  const refund = t ? Math.round(t.cost * 0.4) : 10;
+                  state.funds += refund;
+                  state.grid[r][c] = null;
+                  changed++;
+                }
+              }
+            }
+            if (changed > 0) {
+              recalculateMetrics();
+              renderGrid();
+              renderSelectedCell();
+              if (threeManager.isOpen) threeManager.rebuildCityMeshes();
+            }
+            return;
+          }
+
+          const tool = TOOLS[state.selectedTool];
+          if (!tool) return;
+
+          for (let r = startR; r < startR + state.brushSize; r++) {
+            for (let c = startC; c < startC + state.brushSize; c++) {
+              if (r < 0 || c < 0 || r >= state.gridSize || c >= state.gridSize) continue;
+              if (state.grid[r][c] !== null) continue;
+              if (state.funds < tool.cost) {
+                if (changed === 0) {
+                  showToast(`資金不足！建造「${tool.name}」需要 $${tool.cost}`, 'warning');
+                }
+                break;
+              }
+              state.funds -= tool.cost;
+              totalCost += tool.cost;
+              state.grid[r][c] = { toolId: tool.id, level: 1 };
+              changed++;
+            }
+          }
+
+          if (changed > 0) {
+            recalculateMetrics();
+            renderGrid();
+            renderSelectedCell();
+            if (threeManager.isOpen) threeManager.rebuildCityMeshes();
+          }
+        }
+
+        function upgradeCell(r, c) {
+          const cell = state.grid[r]?.[c];
+          if (!cell) return;
+          if (cell.level >= 3) {
+            showToast('此建築已達最高星級（Lv.3）！', 'info');
+            return;
+          }
+          const tool = TOOLS[cell.toolId];
+          const upgradeCost = Math.round(tool.cost * (cell.level === 1 ? 0.8 : 1.4));
+          if (state.funds < upgradeCost) {
+            showToast(`資金不足！升星需要 $${upgradeCost}`, 'warning');
+            return;
+          }
+          state.funds -= upgradeCost;
+          cell.level += 1;
+          addLog(`⭐ 將「${tool.name}」(${r + 1},${c + 1}) 升級至 Lv.${cell.level}`, 'success');
+          showToast(`⭐ ${tool.name} 已升至 Lv.${cell.level}！`, 'success');
+          recalculateMetrics();
+          renderGrid();
+          renderSelectedCell();
+          if (threeManager.isOpen) threeManager.rebuildCityMeshes();
+        }
+
+        function resizeCityGrid(newSize) {
+          newSize = Math.max(10, Math.min(26, newSize));
+          if (newSize === state.gridSize) return;
+          const oldSize = state.gridSize;
+          const newGrid = createEmptyGrid(newSize);
+          const copySize = Math.min(oldSize, newSize);
+          for (let r = 0; r < copySize; r++) {
+            for (let c = 0; c < copySize; c++) {
+              newGrid[r][c] = state.grid[r][c];
+            }
+          }
+          state.gridSize = newSize;
+          state.grid = newGrid;
+          const slider = document.getElementById('grid-size-slider');
+          const label = document.getElementById('grid-size-label');
+          if (slider) slider.value = String(newSize);
+          if (label) label.textContent = `${newSize} × ${newSize}`;
+          recalculateMetrics();
+          renderGrid();
+          if (threeManager.isOpen) threeManager.rebuildCityMeshes();
+        }
+
+        // ==========================================
+        // 7. 時間推進與隨機城市事件
+        // ==========================================
+        const RANDOM_EVENTS = [
+          { msg: '☀️ 晴朗好天氣，太陽能與觀光業表現亮眼 (+$350)', funds: 350, tone: 'success' },
+          { msg: '📈 科技創投進駐，商業稅收額外進帳 (+$500)', funds: 500, tone: 'success' },
+          { msg: '🌧️ 季風豪雨來襲，排水與道路維護支出 (-$220)', funds: -220, tone: 'warning' },
+          { msg: '🎪 週末文創市集吸引鄰近城鎮遊客 (+$280)', funds: 280, tone: 'success' },
+        ];
+
+        function advanceWeek() {
+          state.week += 1;
+          recalculateMetrics();
+          state.funds += state.metrics.netIncome;
+
+          // 每 6 週觸發一次城市動態事件
+          if (state.week % 6 === 0 && state.metrics.builtCount > 0) {
+            const ev = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)];
+            state.funds += ev.funds;
+            addLog(ev.msg, ev.tone);
+          }
+
+          if (state.funds < -3000) {
+            addLog('⚠️ 市政赤字嚴重，建議調高稅率、減少高維護建築或發行公債！', 'warning');
+          }
+
+          updateTopStatsUI();
+        }
+
+        // ==========================================
+        // 8. UI 渲染函式群
+        // ==========================================
+        function updateTopStatsUI() {
+          const m = state.metrics;
+          document.getElementById('stat-week').textContent = `第 ${state.week} 週`;
+          const fundsEl = document.getElementById('stat-funds');
+          fundsEl.textContent = `$${state.funds.toLocaleString()}`;
+          fundsEl.className = `font-bold truncate ${state.funds < 0 ? 'text-rose-400' : 'text-emerald-400'}`;
+
+          const netEl = document.getElementById('stat-net');
+          const sign = m.netIncome >= 0 ? '+' : '';
+          netEl.textContent = `${sign}$${m.netIncome.toLocaleString()}/週`;
+          netEl.className = `font-bold truncate ${m.netIncome >= 0 ? 'text-sky-300' : 'text-rose-400'}`;
+
+          document.getElementById('stat-pop').textContent = m.pop.toLocaleString();
+          document.getElementById('stat-jobs').textContent = m.jobs.toLocaleString();
+
+          const powerEl = document.getElementById('stat-power');
+          powerEl.textContent = `${m.powerSupply} / ${m.powerDemand}`;
+          powerEl.className = `font-bold truncate ${m.powerSupply < m.powerDemand ? 'text-rose-400' : 'text-yellow-300'}`;
+
+          document.getElementById('stat-happiness').textContent = `${m.happiness}%`;
+          document.getElementById('stat-rank').textContent = m.rankLabel;
+          document.getElementById('stat-debt').textContent = `$${state.debt.toLocaleString()}`;
+          document.getElementById('stat-built').textContent = `${m.builtCount} 處`;
+
+          // 更新底部四項平衡進度條
+          const jobPct = m.pop === 0 ? 100 : Math.min(100, Math.round((m.jobs / Math.max(1, m.pop * 0.6)) * 100));
+          const powerPct = m.powerDemand === 0 ? 100 : Math.min(100, Math.round((m.powerSupply / m.powerDemand) * 100));
+          const landPct = Math.min(100, Math.round((m.builtCount / (state.gridSize * state.gridSize)) * 100));
+
+          document.getElementById('bar-job-text').textContent = `${jobPct}%`;
+          document.getElementById('bar-job-fill').style.width = `${jobPct}%`;
+          document.getElementById('bar-power-text').textContent = `${powerPct}%`;
+          document.getElementById('bar-power-fill').style.width = `${powerPct}%`;
+          document.getElementById('bar-env-text').textContent = `${m.envScore}%`;
+          document.getElementById('bar-env-fill').style.width = `${m.envScore}%`;
+          document.getElementById('bar-land-text').textContent = `${landPct}%`;
+          document.getElementById('bar-land-fill').style.width = `${landPct}%`;
+        }
+
+        function renderToolsList() {
+          const listEl = document.getElementById('tools-list');
+          const countEl = document.getElementById('tool-count-label');
+          if (!listEl) return;
+
+          const q = state.searchQuery.trim().toLowerCase();
+          const filtered = TOOL_KEYS.map((k) => TOOLS[k]).filter((t) => {
+            const matchCat = state.activeCategory === 'all' || t.cat === state.activeCategory;
+            const matchQuery = !q || t.name.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q);
+            return matchCat && matchQuery;
+          });
+
+          if (countEl) countEl.textContent = `顯示 ${filtered.length} / ${TOOL_KEYS.length} 項設施`;
+
+          listEl.innerHTML = filtered
+            .map((t) => {
+              const isSelected = !state.bulldozeMode && state.selectedTool === t.id;
+              return `
+                <button
+                  type="button"
+                  data-tool-id="${t.id}"
+                  class="tool-card text-left rounded-xl p-2.5 border transition flex flex-col justify-between gap-1 ${
+                    isSelected
+                      ? 'bg-emerald-500/15 border-emerald-400 text-white shadow-md shadow-emerald-500/10'
+                      : 'bg-slate-950/85 border-slate-800/90 text-slate-300 hover:border-slate-600'
+                  }"
+                >
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="text-base">${t.icon}</span>
+                    <span class="text-[11px] font-mono font-bold text-amber-300">$${t.cost}</span>
+                  </div>
+                  <div class="text-xs font-semibold truncate">${t.name}</div>
+                  <div class="text-[10px] text-slate-400 truncate">
+                    ${t.pop > 0 ? `人口+${t.pop} ` : ''}${t.jobs > 0 ? `職位+${t.jobs} ` : ''}${t.power > 0 ? `發電+${t.power}` : t.power < 0 ? `耗電${t.power}` : `幸福+${t.happy}`}
+                  </div>
+                </button>
+              `;
+            })
+            .join('');
+
+          renderSelectedToolInfo();
+        }
+
+        function renderSelectedToolInfo() {
+          const box = document.getElementById('selected-tool-info');
+          if (!box) return;
+
+          if (state.bulldozeMode) {
+            box.innerHTML = `
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-rose-300">🚜 拆除與土地回收模式</span>
+                <span class="text-[11px] text-emerald-300">退還 40% 建造成本</span>
+              </div>
+              <p class="text-[11px] text-slate-400">點擊或拖曳地圖上的建築即可移除並回收部分資金。</p>
+            `;
+            return;
+          }
+
+          const t = TOOLS[state.selectedTool];
+          if (!t) return;
+          box.innerHTML = `
+            <div class="flex items-center justify-between mb-1">
+              <div class="flex items-center gap-1.5">
+                <span class="text-base">${t.icon}</span>
+                <span class="text-xs font-bold text-white">${t.name}</span>
+              </div>
+              <span class="text-xs font-mono font-bold text-amber-300">$${t.cost}</span>
+            </div>
+            <p class="text-[11px] text-slate-400 mb-2 leading-relaxed">${t.desc}</p>
+            <div class="grid grid-cols-3 gap-1 text-[10px] bg-slate-900/90 rounded-lg p-1.5 border border-slate-800">
+              <div>人口：<span class="text-white font-semibold">${t.pop >= 0 ? '+' + t.pop : t.pop}</span></div>
+              <div>職位：<span class="text-amber-300 font-semibold">+${t.jobs}</span></div>
+              <div>電力：<span class="${t.power >= 0 ? 'text-emerald-300' : 'text-yellow-300'} font-semibold">${t.power >= 0 ? '+' + t.power : t.power}</span></div>
+              <div>營收：<span class="text-sky-300 font-semibold">+$${t.income}</span></div>
+              <div>維護：<span class="text-rose-300 font-semibold">-$${t.upkeep}</span></div>
+              <div>幸福：<span class="text-teal-300 font-semibold">${t.happy >= 0 ? '+' + t.happy : t.happy}</span></div>
+            </div>
+          `;
+        }
+
+        function renderGrid() {
+          const gridEl = document.getElementById('city-grid');
+          if (!gridEl) return;
+          const size = state.gridSize;
+          gridEl.style.gridTemplateColumns = `repeat(${size}, minmax(0, 1fr))`;
+
+          const htmlParts = [];
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              const cell = state.grid[r][c];
+              const isSelected = state.selectedCell && state.selectedCell.r === r && state.selectedCell.c === c;
+              let bgStyle = 'bg-slate-900/90 border-slate-800/80 hover:border-slate-600';
+              let content = '';
+
+              if (cell) {
+                const t = TOOLS[cell.toolId];
+                if (t) {
+                  content = `<span class="text-[11px] sm:text-xs leading-none">${t.icon}</span>`;
+                  if (cell.level > 1) {
+                    content += `<span class="absolute bottom-0 right-0.5 text-[8px] font-bold text-amber-300 leading-none">★${cell.level}</span>`;
+                  }
+
+                  if (state.mapLayer === 'standard') {
+                    bgStyle = 'bg-slate-800/95 border-slate-700/90';
+                  } else if (state.mapLayer === 'power') {
+                    bgStyle =
+                      t.power > 0
+                        ? 'bg-emerald-500/30 border-emerald-400/70'
+                        : t.power < 0
+                        ? 'bg-amber-500/25 border-amber-400/60'
+                        : 'bg-slate-800/80 border-slate-700';
+                  } else if (state.mapLayer === 'happiness') {
+                    bgStyle =
+                      t.happy >= 6
+                        ? 'bg-teal-500/35 border-teal-400/70'
+                        : t.happy < 0
+                        ? 'bg-rose-500/30 border-rose-400/70'
+                        : 'bg-sky-500/20 border-sky-400/50';
+                  } else if (state.mapLayer === 'environment') {
+                    bgStyle =
+                      t.env > 0
+                        ? 'bg-green-500/35 border-green-400/70'
+                        : t.env < 0
+                        ? 'bg-orange-500/30 border-orange-400/70'
+                        : 'bg-slate-800/80 border-slate-700';
+                  }
+                }
+              }
+
+              if (isSelected) {
+                bgStyle += ' ring-2 ring-emerald-400 border-emerald-300';
+              }
+
+              htmlParts.push(`
+                <button
+                  type="button"
+                  data-r="${r}"
+                  data-c="${c}"
+                  class="tile-btn relative aspect-square rounded-md border flex items-center justify-center overflow-hidden ${bgStyle}"
+                  title="${cell && TOOLS[cell.toolId] ? `${TOOLS[cell.toolId].name} (Lv.${cell.level})` : `空地 (${r + 1}, ${c + 1})`}"
+                >
+                  ${content}
+                </button>
+              `);
+            }
+          }
+          gridEl.innerHTML = htmlParts.join('');
+        }
+
+        function renderSelectedCell() {
+          const box = document.getElementById('selected-cell-info');
+          if (!box) return;
+          if (!state.selectedCell) {
+            box.innerHTML = `<p class="text-xs text-slate-400">點擊地圖上任一地塊以檢視建築詳情、產出效益或進行建築升星。</p>`;
+            return;
+          }
+          const { r, c } = state.selectedCell;
+          const cell = state.grid[r]?.[c];
+          if (!cell) {
+            box.innerHTML = `
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-bold text-slate-200">座標 (${r + 1}, ${c + 1}) · 可開發空地</span>
+              </div>
+              <p class="text-[11px] text-slate-400">目前為未開發綠地，可從左側選擇建築進行鋪設。</p>
+            `;
+            return;
+          }
+          const t = TOOLS[cell.toolId];
+          const nextCost = Math.round(t.cost * (cell.level === 1 ? 0.8 : 1.4));
+          box.innerHTML = `
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">${t.icon}</span>
+                <div>
+                  <div class="text-xs font-bold text-white">${t.name}</div>
+                  <div class="text-[10px] text-amber-300 font-semibold">等級 Lv.${cell.level} / 3 · 座標 (${r + 1},${c + 1})</div>
+                </div>
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-400 mb-2.5">${t.desc}</p>
+            <div class="flex gap-2">
+              <button
+                type="button"
+                id="btn-upgrade-selected"
+                ${cell.level >= 3 ? 'disabled' : ''}
+                class="flex-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  cell.level >= 3
+                    ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                    : 'bg-amber-500/20 text-amber-300 border border-amber-400/50 hover:bg-amber-500/30'
+                }"
+              >
+                ${cell.level >= 3 ? '已達最高星級' : `⭐ 升星至 Lv.${cell.level + 1} ($${nextCost})`}
+              </button>
+              <button
+                type="button"
+                id="btn-demolish-selected"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/40 hover:bg-rose-500/25 transition"
+              >
+                拆除
               </button>
             </div>
           `;
-          const claimBtn = document.getElementById("btn-claim-day-event");
-          if (claimBtn && completed && !claimed) {
-            claimBtn.onclick = () => {
-              ev.claimedDays.push(ev.day);
-              account.coins.c2 += 15;
-              account.coins.c6 += 1;
-              if (ev.day < 7) {
-                ev.day += 1;
-                ev.dayProgress = 0;
-                ev.dayTarget = 15 + ev.day * 5;
-              }
-              saveAccount();
-              openFeatureModal("events");
-            };
+
+          const upBtn = document.getElementById('btn-upgrade-selected');
+          if (upBtn) upBtn.addEventListener('click', () => upgradeCell(r, c));
+          const delBtn = document.getElementById('btn-demolish-selected');
+          if (delBtn) {
+            delBtn.addEventListener('click', () => {
+              state.funds += Math.round(t.cost * 0.4);
+              state.grid[r][c] = null;
+              recalculateMetrics();
+              renderGrid();
+              renderSelectedCell();
+              if (threeManager.isOpen) threeManager.rebuildCityMeshes();
+            });
           }
-        } else if (kind === "exchange") {
-          titleEl.textContent = "星幣熔爐兌換（1★ → 五亡星幣）";
-          const conversions = [
-            { from: "c1", fromLabel: "1★ 星幣", need: 10, to: "c2", toLabel: "2★ 星幣", gain: 1 },
-            { from: "c2", fromLabel: "2★ 星幣", need: 10, to: "c3", toLabel: "3★ 星幣", gain: 1 },
-            { from: "c3", fromLabel: "3★ 星幣", need: 10, to: "c4", toLabel: "4★ 星幣", gain: 1 },
-            { from: "c4", fromLabel: "4★ 星幣", need: 10, to: "c5", toLabel: "5★ 星幣", gain: 1 },
-            { from: "c5", fromLabel: "5★ 星幣", need: 5, to: "c6", toLabel: "五亡星幣", gain: 1 }
-          ];
-          conversions.forEach(c => {
-            const row = document.createElement("div");
-            row.className = "flex items-center justify-between bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2";
-            row.innerHTML = `
-              <span class="text-xs font-bold">${c.need} ${c.fromLabel} → +${c.gain} ${c.toLabel}（現有 ${account.coins[c.from]}）</span>
-              <button class="px-3 py-1 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold">兌換</button>
+        }
+
+        function renderMilestones() {
+          const listEl = document.getElementById('milestones-list');
+          const progEl = document.getElementById('milestone-progress');
+          if (!listEl) return;
+          const unlockedCount = Object.keys(state.unlockedMilestones).length;
+          if (progEl) progEl.textContent = `${unlockedCount} / ${MILESTONES.length}`;
+
+          listEl.innerHTML = MILESTONES.map((m) => {
+            const done = !!state.unlockedMilestones[m.id];
+            return `
+              <div class="rounded-xl px-2.5 py-2 border text-xs flex items-center justify-between gap-2 ${
+                done
+                  ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-200'
+                  : 'bg-slate-950/80 border-slate-800 text-slate-400'
+              }">
+                <div class="min-w-0">
+                  <div class="font-semibold truncate">${done ? '✅' : '🔒'} ${m.title}</div>
+                  <div class="text-[10px] text-slate-500 truncate">${m.desc}</div>
+                </div>
+                <span class="text-[11px] font-mono font-bold shrink-0 ${done ? 'text-emerald-300' : 'text-amber-300'}">
+                  +$${m.reward}
+                </span>
+              </div>
             `;
-            row.querySelector("button").onclick = () => {
-              if (account.coins[c.from] >= c.need) {
-                account.coins[c.from] -= c.need;
-                account.coins[c.to] += c.gain;
-                saveAccount();
-                openFeatureModal("exchange");
+          }).join('');
+        }
+
+        function renderLogs() {
+          const box = document.getElementById('city-logs');
+          if (!box) return;
+          box.innerHTML = state.logs
+            .map((item) => {
+              const color =
+                item.tone === 'success'
+                  ? 'text-emerald-300 border-emerald-500/20 bg-emerald-500/5'
+                  : item.tone === 'warning'
+                  ? 'text-amber-300 border-amber-500/20 bg-amber-500/5'
+                  : 'text-slate-300 border-slate-800 bg-slate-950/70';
+              return `
+                <div class="rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug ${color}">
+                  <span class="font-mono text-[10px] opacity-70 mr-1">[W${item.week}]</span>${item.text}
+                </div>
+              `;
+            })
+            .join('');
+        }
+
+        // ==========================================
+        // 9. 市政快捷行動與存檔系統
+        // ==========================================
+        function autoDevelopZone() {
+          const candidates = ['house', 'apartment', 'shop', 'park', 'solar', 'office'];
+          let built = 0;
+          for (let attempt = 0; attempt < 60 && built < 5; attempt++) {
+            const r = Math.floor(Math.random() * state.gridSize);
+            const c = Math.floor(Math.random() * state.gridSize);
+            if (state.grid[r][c] !== null) continue;
+            const pick = TOOLS[candidates[Math.floor(Math.random() * candidates.length)]];
+            if (state.funds < pick.cost) break;
+            state.funds -= pick.cost;
+            state.grid[r][c] = { toolId: pick.id, level: 1 };
+            built++;
+          }
+          if (built > 0) {
+            addLog(`🏗️ 智慧規劃團隊自動新建了 ${built} 處城市設施`, 'success');
+            showToast(`🏗️ 已自動開發 ${built} 處新設施！`, 'success');
+            recalculateMetrics();
+            renderGrid();
+            if (threeManager.isOpen) threeManager.rebuildCityMeshes();
+          } else {
+            showToast('沒有足夠空地或資金進行自動開發', 'warning');
+          }
+        }
+
+        function batchUpgradeBuildings() {
+          let upgraded = 0;
+          for (let r = 0; r < state.gridSize && upgraded < 5; r++) {
+            for (let c = 0; c < state.gridSize && upgraded < 5; c++) {
+              const cell = state.grid[r][c];
+              if (!cell || cell.level >= 3) continue;
+              const t = TOOLS[cell.toolId];
+              const cost = Math.round(t.cost * (cell.level === 1 ? 0.8 : 1.4));
+              if (state.funds >= cost) {
+                state.funds -= cost;
+                cell.level += 1;
+                upgraded++;
               }
-            };
-            bodyEl.appendChild(row);
-          });
-        } else if (kind === "lab") {
-          titleEl.textContent = "基因研究所（永久科技強化）";
-          const items = [
-            { key: "power", label: "超頻共鳴（全體攻擊 +8%/級）", costC2: 5 },
-            { key: "vitality", label: "星核體魄（全體生命 +8%/級）", costC2: 5 },
-            { key: "luck", label: "捕捉專精（收服率加成）", costC2: 6 }
-          ];
-          items.forEach(it => {
-            const lv = account.labLevels[it.key] || 0;
-            const row = document.createElement("div");
-            row.className = "flex items-center justify-between bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2";
-            row.innerHTML = `
-              <span class="text-xs font-bold">${it.label} — Lv.${lv}</span>
-              <button class="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold">升級 (${it.costC2} 2★)</button>
-            `;
-            row.querySelector("button").onclick = () => {
-              if (account.coins.c2 >= it.costC2) {
-                account.coins.c2 -= it.costC2;
-                account.labLevels[it.key] = lv + 1;
-                saveAccount();
-                openFeatureModal("lab");
-              }
-            };
-            bodyEl.appendChild(row);
-          });
-        } else if (kind === "achieve") {
-          titleEl.textContent = "百項成就（100 項可領獎里程碑）";
-          for (let i = 1; i <= 100; i++) {
-            const reqKills = i * 5;
-            const done = account.stats.kills >= reqKills;
-            const claimed = account.achievementsClaimed.includes(i);
-            const row = document.createElement("div");
-            row.className = "flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-1.5 text-xs";
-            row.innerHTML = `
-              <span>#${i} 累計討伐 ${reqKills} 隻幻獸（${account.stats.kills}/${reqKills}）· 獎 1★ x${i * 10}</span>
-              <button ${!done || claimed ? "disabled" : ""} class="px-2.5 py-1 rounded font-bold ${
-                claimed ? "bg-slate-800 text-slate-500" : done ? "bg-amber-500 text-slate-950" : "bg-slate-900 text-slate-500"
-              }">${claimed ? "已領" : done ? "領取" : "未達成"}</button>
-            `;
-            const b = row.querySelector("button");
-            if (done && !claimed) {
-              b.onclick = () => {
-                account.achievementsClaimed.push(i);
-                account.coins.c1 += i * 10;
-                saveAccount();
-                openFeatureModal("achieve");
-              };
             }
-            bodyEl.appendChild(row);
           }
-        } else if (kind === "clan") {
-          titleEl.textContent = "自行創立戰隊（無任何數值增益）";
-          bodyEl.innerHTML = `
-            <input id="clan-name-input" type="text" value="${account.clan ? account.clan.name : ""}" placeholder="輸入戰隊名稱" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
-            <input id="clan-motto-input" type="text" value="${account.clan ? account.clan.motto : ""}" placeholder="輸入戰隊宣言" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
-            <button id="clan-save-btn" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs">儲存自創戰隊（純徽章展示）</button>
-          `;
-          document.getElementById("clan-save-btn").onclick = () => {
-            const name = document.getElementById("clan-name-input").value.trim() || "星靈先鋒隊";
-            const motto = document.getElementById("clan-motto-input").value.trim() || "自由探索無盡星域";
-            account.clan = { name, motto };
-            saveAccount();
-            openFeatureModal("clan");
-          };
-        } else if (kind === "loadout") {
-          titleEl.textContent = "維生素配置（消耗 1★ 星幣強化維生素）";
-          const vList = [
-            { key: "hpVit", name: "活力維生素 (+5% HP)" },
-            { key: "atkVit", name: "猛攻維生素 (+5% ATK)" },
-            { key: "spdVit", name: "疾行維生素 (+4% 移速)" }
-          ];
-          vList.forEach(v => {
-            const cnt = account.vitamins[v.key] || 0;
-            const row = document.createElement("div");
-            row.className = "flex items-center justify-between bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2";
-            row.innerHTML = `
-              <span class="text-xs font-bold">${v.name} — 已配置 ${cnt} 份</span>
-              <button class="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold">配置 (+1 · 25 1★)</button>
-            `;
-            row.querySelector("button").onclick = () => {
-              if (account.coins.c1 >= 25) {
-                account.coins.c1 -= 25;
-                account.vitamins[v.key] = cnt + 1;
-                saveAccount();
-                openFeatureModal("loadout");
-              }
+          if (upgraded > 0) {
+            addLog(`⭐ 市政批次升級了 ${upgraded} 棟建築！`, 'success');
+            showToast(`⭐ 成功為 ${upgraded} 棟建築升星！`, 'success');
+            recalculateMetrics();
+            renderGrid();
+            renderSelectedCell();
+            if (threeManager.isOpen) threeManager.rebuildCityMeshes();
+          } else {
+            showToast('目前無可升星建築或資金不足', 'warning');
+          }
+        }
+
+        function saveCityToStorage() {
+          try {
+            const payload = {
+              week: state.week,
+              funds: state.funds,
+              debt: state.debt,
+              gridSize: state.gridSize,
+              grid: state.grid,
+              taxRate: state.taxRate,
+              policies: state.policies,
+              unlockedMilestones: state.unlockedMilestones,
             };
-            bodyEl.appendChild(row);
-          });
-        }
-
-        document.getElementById("modal-feature").classList.remove("hidden");
-      }
-
-      document.getElementById("btn-open-auth").onclick = () => openFeatureModal("auth");
-      document.getElementById("btn-open-settings").onclick = () => openFeatureModal("settings");
-      document.getElementById("btn-open-events").onclick = () => openFeatureModal("events");
-      document.getElementById("btn-open-exchange").onclick = () => openFeatureModal("exchange");
-      document.getElementById("card-lab").onclick = () => openFeatureModal("lab");
-      document.getElementById("card-achieve").onclick = () => openFeatureModal("achieve");
-      document.getElementById("card-clan").onclick = () => openFeatureModal("clan");
-      document.getElementById("card-loadout").onclick = () => openFeatureModal("loadout");
-
-      document.querySelectorAll("[data-close]").forEach(btn => {
-        btn.onclick = () => {
-          const targetId = btn.getAttribute("data-close");
-          document.getElementById(targetId).classList.add("hidden");
-        };
-      });
-
-      // =========================================================================
-      // 5. 3D 戰鬥系統（獨立浮動搖桿 + 相機相對方向 + 跳躍 + 捕捉 + 攻擊動畫特效）
-      // =========================================================================
-      const battle = {
-        active: false,
-        x: 0,
-        z: 0,
-        y: 0,
-        vy: 0,
-        onGround: true,
-        yaw: 0,
-        hp: 100,
-        maxHp: 100,
-        speed: 14,
-        atk: 25,
-        kills: 0,
-        combo: 0,
-        balls: 5,
-        timeLeft: 180,
-        attackCd: 0,
-        skillCd: 0,
-        captureCd: 0,
-        spawnTimer: 0,
-        playerMesh: null,
-        enemies: [],
-        effects: []
-      };
-
-      function spawnAttackEffect(x, y, z, colorHex, radius) {
-        const ringGeo = new THREE.RingGeometry(radius * 0.2, radius, 32);
-        ringGeo.rotateX(-Math.PI / 2);
-        const ringMat = new THREE.MeshBasicMaterial({
-          color: colorHex,
-          transparent: true,
-          opacity: 0.9,
-          side: THREE.DoubleSide
-        });
-        const mesh = new THREE.Mesh(ringGeo, ringMat);
-        mesh.position.set(x, y + 0.4, z);
-        entitiesGroup.add(mesh);
-
-        // 搭配升起的光柱環，強化打擊與技能質感
-        const pillarGeo = new THREE.CylinderGeometry(radius * 0.35, radius * 0.55, 2.6, 20, 1, true);
-        const pillarMat = new THREE.MeshBasicMaterial({
-          color: colorHex,
-          transparent: true,
-          opacity: 0.38,
-          side: THREE.DoubleSide
-        });
-        const pillar = new THREE.Mesh(pillarGeo, pillarMat);
-        pillar.position.set(x, y + 1.3, z);
-        entitiesGroup.add(pillar);
-
-        battle.effects.push({ mesh, pillar, life: 0.32, maxLife: 0.32 });
-      }
-
-      function spawnWildEnemy(isBoss = false) {
-        const diff = account.selectedDiff || 1;
-        const cap = 12 + diff * 8;
-        if (battle.enemies.length >= cap) return;
-
-        const candidate = SURVIVORS[Math.floor(Math.random() * SURVIVORS.length)];
-        const ang = Math.random() * Math.PI * 2;
-        const dist = 18 + Math.random() * 45;
-        const ex = Math.max(-ARENA_RADIUS + 8, Math.min(ARENA_RADIUS - 8, battle.x + Math.cos(ang) * dist));
-        const ez = Math.max(-ARENA_RADIUS + 8, Math.min(ARENA_RADIUS - 8, battle.z + Math.sin(ang) * dist));
-        const mesh = createCreatureMesh(candidate, isBoss ? 1.3 : 0.95, isBoss);
-        mesh.position.set(ex, terrainHeightFn(ex, ez), ez);
-        entitiesGroup.add(mesh);
-
-        const hpScale = 1 + (diff - 1) * 0.35;
-        battle.enemies.push({
-          survivor: candidate,
-          x: ex,
-          z: ez,
-          hp: Math.round((isBoss ? 240 : 48) * hpScale),
-          spd: (isBoss ? 7.5 : 6.2 + diff * 0.35),
-          isBoss,
-          mesh
-        });
-      }
-
-      function start3DBattle() {
-        document.getElementById("modal-map-select").classList.add("hidden");
-        document.getElementById("lobby-screen").classList.add("hidden");
-        document.getElementById("battle-hud").classList.remove("hidden");
-
-        while (entitiesGroup.children.length > 0) {
-          entitiesGroup.remove(entitiesGroup.children[0]);
-        }
-
-        const mapMeta = MAPS_12.find(m => m.id === account.selectedMapId) || MAPS_12[0];
-        buildProceduralTerrain(mapMeta);
-
-        const s = SURVIVORS[account.selectedSurvivorId - 1] || SURVIVORS[0];
-        const geneMult = getGeneMult(s.id);
-        const hpBonus = 1 + account.vitamins.hpVit * 0.05 + account.labLevels.vitality * 0.08;
-        const atkBonus = 1 + account.vitamins.atkVit * 0.05 + account.labLevels.power * 0.08;
-        const spdBonus = 1 + account.vitamins.spdVit * 0.04;
-
-        battle.active = true;
-        battle.x = 0;
-        battle.z = 0;
-        battle.y = terrainHeightFn(0, 0);
-        battle.vy = 0;
-        battle.onGround = true;
-        battle.yaw = 0;
-        battle.maxHp = Math.round(s.baseHp * geneMult * hpBonus);
-        battle.hp = battle.maxHp;
-        battle.atk = Math.round(s.baseAtk * geneMult * atkBonus);
-        battle.speed = 13.5 * spdBonus;
-        battle.kills = 0;
-        battle.combo = 0;
-        battle.balls = 5 + account.selectedDiff;
-        battle.timeLeft = 180;
-        battle.attackCd = 0;
-        battle.skillCd = 0;
-        battle.captureCd = 0;
-        battle.spawnTimer = 0;
-        battle.enemies = [];
-        battle.effects = [];
-
-        battle.playerMesh = createCreatureMesh(s, 1.05, false);
-        battle.playerMesh.position.set(battle.x, battle.y, battle.z);
-        entitiesGroup.add(battle.playerMesh);
-
-        const initialCount = 6 + account.selectedDiff * 3;
-        for (let i = 0; i < initialCount; i++) {
-          spawnWildEnemy(i === initialCount - 1);
-        }
-
-        account.stats.runs += 1;
-        saveAccount();
-        updateBattleHUD();
-      }
-
-      function returnToLobby() {
-        battle.active = false;
-        document.getElementById("battle-hud").classList.add("hidden");
-        document.getElementById("lobby-screen").classList.remove("hidden");
-        while (entitiesGroup.children.length > 0) {
-          entitiesGroup.remove(entitiesGroup.children[0]);
-        }
-        buildProceduralTerrain(MAPS_12.find(m => m.id === account.selectedMapId) || MAPS_12[0]);
-        rebuildLobbyShowcase();
-        updateTopHUD();
-      }
-
-      function handleEnemyDefeated(idx) {
-        const e = battle.enemies[idx];
-        entitiesGroup.remove(e.mesh);
-        battle.enemies.splice(idx, 1);
-
-        battle.kills += 1;
-        battle.combo += 1;
-        account.stats.kills += 1;
-        account.events.dayProgress += 1;
-
-        const diff = account.selectedDiff || 1;
-        account.coins.c1 += 4 * diff;
-        if (e.isBoss || battle.kills % 10 === 0) {
-          account.coins.c2 += 1;
-        }
-        if (e.isBoss && diff >= 5) {
-          account.coins.c6 += 1;
-        }
-        saveAccount();
-      }
-
-      function performBattleAttack() {
-        if (!battle.active || battle.attackCd > 0) return;
-        battle.attackCd = 0.35;
-        const s = SURVIVORS[account.selectedSurvivorId - 1] || SURVIVORS[0];
-        spawnAttackEffect(battle.x, battle.y, battle.z, s.element.hex, 7.5);
-
-        for (let i = battle.enemies.length - 1; i >= 0; i--) {
-          const e = battle.enemies[i];
-          const d = Math.hypot(e.x - battle.x, e.z - battle.z);
-          if (d <= 8.2) {
-            e.hp -= battle.atk;
-            if (e.hp <= 0) handleEnemyDefeated(i);
+            localStorage.setItem('city_sim_pro_save_v1', JSON.stringify(payload));
+            showToast('💾 城市進度已成功儲存！', 'success');
+            addLog('💾 已將目前城市規劃儲存至本機。', 'neutral');
+          } catch (e) {
+            showToast('儲存失敗，瀏覽器限制儲存空間', 'error');
           }
         }
-        updateBattleHUD();
-      }
 
-      function performBattleSkill() {
-        if (!battle.active || battle.skillCd > 0) return;
-        battle.skillCd = 2.6;
-        const s = SURVIVORS[account.selectedSurvivorId - 1] || SURVIVORS[0];
-        spawnAttackEffect(battle.x, battle.y, battle.z, 0xfacc15, 13.0);
-
-        for (let i = battle.enemies.length - 1; i >= 0; i--) {
-          const e = battle.enemies[i];
-          const d = Math.hypot(e.x - battle.x, e.z - battle.z);
-          if (d <= 13.5) {
-            e.hp -= Math.round(battle.atk * 2.2);
-            if (e.hp <= 0) handleEnemyDefeated(i);
-          }
-        }
-        updateBattleHUD();
-      }
-
-      function performBattleJump() {
-        if (!battle.active || !battle.onGround) return;
-        battle.vy = 11.5;
-        battle.onGround = false;
-      }
-
-      function performBattleCapture() {
-        if (!battle.active || battle.captureCd > 0 || battle.balls <= 0) return;
-        battle.captureCd = 0.8;
-        battle.balls -= 1;
-
-        let nearestIdx = -1;
-        let bestDist = 11;
-        battle.enemies.forEach((e, idx) => {
-          const d = Math.hypot(e.x - battle.x, e.z - battle.z);
-          if (d < bestDist) {
-            bestDist = d;
-            nearestIdx = idx;
-          }
-        });
-
-        if (nearestIdx >= 0) {
-          const target = battle.enemies[nearestIdx];
-          spawnAttackEffect(target.x, terrainHeightFn(target.x, target.z), target.z, 0x38bdf8, 4.5);
-          const luckBonus = (account.labLevels.luck || 0) * 0.08;
-          const hpRatio = target.hp / Math.max(1, target.mesh.scale.x * 50);
-          const catchChance = Math.min(0.95, 0.55 + luckBonus + (1 - Math.min(1, hpRatio)) * 0.3);
-          if (Math.random() <= catchChance) {
-            if (!account.caughtIds.includes(target.survivor.id)) {
-              account.caughtIds.push(target.survivor.id);
-              account.survivorGenes[target.survivor.id] = "inferior";
-              account.stats.captures += 1;
-            }
-            entitiesGroup.remove(target.mesh);
-            battle.enemies.splice(nearestIdx, 1);
-            saveAccount();
-          }
-        }
-        updateBattleHUD();
-      }
-
-      function updateBattleHUD() {
-        const s = SURVIVORS[account.selectedSurvivorId - 1] || SURVIVORS[0];
-        document.getElementById("battle-survivor-name").textContent = `${s.name} (${getGeneObj(s.id).name})`;
-        document.getElementById("battle-diff-label").textContent = `難度 ${account.selectedDiff}`;
-        document.getElementById("battle-hp-text").textContent = `${Math.max(0, Math.ceil(battle.hp))}/${battle.maxHp}`;
-        document.getElementById("battle-hp-bar").style.width = `${Math.max(0, (battle.hp / battle.maxHp) * 100)}%`;
-        document.getElementById("battle-combo-text").textContent = String(battle.combo);
-        document.getElementById("battle-map-name").textContent = currentMapMeta.name;
-        const mins = String(Math.floor(battle.timeLeft / 60)).padStart(2, "0");
-        const secs = String(Math.floor(battle.timeLeft % 60)).padStart(2, "0");
-        document.getElementById("battle-timer-text").textContent = `${mins}:${secs}`;
-        document.getElementById("battle-kills-text").textContent = String(battle.kills);
-        document.getElementById("battle-balls-text").textContent = String(battle.balls);
-      }
-
-      // 獨立多點觸控（左手搖桿向左對應畫面左方，右手拖曳旋轉視角，不影響其他按鈕位置）
-      const joyArea = document.getElementById("joystick-area");
-      const joyStick = document.getElementById("joystick-stick");
-      let joyPointerId = null;
-      let camPointerId = null;
-      let lastCamX = 0;
-      let joyVec = { x: 0, y: 0 };
-
-      joyArea.addEventListener("pointerdown", e => {
-        joyPointerId = e.pointerId;
-        joyArea.setPointerCapture(e.pointerId);
-      });
-
-      joyArea.addEventListener("pointermove", e => {
-        if (e.pointerId !== joyPointerId) return;
-        const rect = joyArea.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const maxR = rect.width * 0.36;
-        let dx = e.clientX - cx;
-        let dy = e.clientY - cy;
-        const dist = Math.hypot(dx, dy);
-        if (dist > maxR) {
-          dx = (dx / dist) * maxR;
-          dy = (dy / dist) * maxR;
-        }
-        joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
-        joyVec.x = dx / maxR;
-        joyVec.y = dy / maxR;
-      });
-
-      function releaseJoystick(e) {
-        if (e.pointerId === joyPointerId) {
-          joyPointerId = null;
-          joyVec.x = 0;
-          joyVec.y = 0;
-          joyStick.style.transform = "translate(0px, 0px)";
-        }
-      }
-      joyArea.addEventListener("pointerup", releaseJoystick);
-      joyArea.addEventListener("pointercancel", releaseJoystick);
-
-      // 畫面拖曳旋轉相機（排除搖桿與按鈕）
-      renderer.domElement.addEventListener("pointerdown", e => {
-        if (!battle.active) return;
-        if (camPointerId === null && e.pointerId !== joyPointerId) {
-          camPointerId = e.pointerId;
-          lastCamX = e.clientX;
-        }
-      });
-
-      window.addEventListener("pointermove", e => {
-        if (e.pointerId === camPointerId && battle.active) {
-          const deltaX = e.clientX - lastCamX;
-          lastCamX = e.clientX;
-          battle.yaw -= deltaX * 0.008;
-        }
-      });
-
-      window.addEventListener("pointerup", e => {
-        if (e.pointerId === camPointerId) camPointerId = null;
-      });
-
-      const keysDown = {};
-      window.addEventListener("keydown", e => {
-        keysDown[e.code] = true;
-        if (battle.active && e.code === "Space") performBattleJump();
-        if (battle.active && e.code === "KeyJ") performBattleAttack();
-        if (battle.active && e.code === "KeyK") performBattleSkill();
-      });
-      window.addEventListener("keyup", e => {
-        keysDown[e.code] = false;
-      });
-
-      document.getElementById("btn-launch-3d-battle").onclick = start3DBattle;
-      document.getElementById("btn-exit-battle").onclick = returnToLobby;
-      document.getElementById("btn-battle-attack").onclick = performBattleAttack;
-      document.getElementById("btn-battle-skill").onclick = performBattleSkill;
-      document.getElementById("btn-battle-jump").onclick = performBattleJump;
-      document.getElementById("btn-battle-capture").onclick = performBattleCapture;
-      document.getElementById("btn-toggle-autoaim").onclick = () => {
-        account.autoAim = !account.autoAim;
-        document.getElementById("autoaim-state").textContent = account.autoAim ? "開啟" : "關閉";
-        saveAccount();
-      };
-
-      // =========================================================================
-      // 6. 《貓喵大作戰》獨立系統（10,059 章 · 逐章解鎖 · Kimo-kawaii 黑白手繪風）
-      // =========================================================================
-      const CW_TOTAL_STAGES = 10059;
-      const CW_UNITS = [
-        { name: "基本貓", cost: 35, hp: 130, atk: 24, spd: 26 },
-        { name: "坦克橡皮貓", cost: 65, hp: 380, atk: 12, spd: 18 },
-        { name: "勇者斧貓", cost: 95, hp: 190, atk: 54, spd: 28 },
-        { name: "狂亂巨貓", cost: 155, hp: 490, atk: 98, spd: 32 },
-        { name: "星界超貓", cost: 250, hp: 820, atk: 170, spd: 25 }
-      ];
-
-      const cw = {
-        active: false,
-        stageNum: 1,
-        money: 100,
-        maxMoney: 250,
-        playerTowerHp: 1000,
-        enemyTowerHp: 1000,
-        cannonCd: 0,
-        spawnEnemyTimer: 0,
-        cats: [],
-        enemies: []
-      };
-
-      const cwCanvas = document.getElementById("cw-canvas");
-      const cwCtx = cwCanvas.getContext("2d");
-
-      function populateCatWarStages() {
-        const sel = document.getElementById("cw-stage-select");
-        sel.innerHTML = "";
-        const maxShow = Math.min(CW_TOTAL_STAGES, account.catwar.unlockedStage + 15);
-        for (let st = 1; st <= maxShow; st++) {
-          const locked = st > account.catwar.unlockedStage;
-          const opt = document.createElement("option");
-          opt.value = String(st);
-          opt.textContent = locked ? `第 ${st} 章（需先通關第 ${st - 1} 章）` : `第 ${st} 章`;
-          opt.disabled = locked;
-          sel.appendChild(opt);
-        }
-        sel.value = String(Math.min(account.catwar.unlockedStage, maxShow));
-      }
-
-      function renderCatWarButtons() {
-        const wrap = document.getElementById("cw-unit-buttons");
-        wrap.innerHTML = "";
-        const mult =
-          1 +
-          ((account.catwar.catLv || 1) - 1) * 0.15 +
-          (account.catwar.gachaBoost || 0) * 0.08 +
-          (account.catwar.instinctLv || 0) * 0.12;
-
-        CW_UNITS.forEach(u => {
-          const btn = document.createElement("button");
-          btn.className = "p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-left text-xs";
-          btn.innerHTML = `<div class="font-black text-white">${u.name}</div><div class="text-amber-300 font-bold">$${u.cost}</div>`;
-          btn.onclick = () => {
-            if (!cw.active) {
-              document.getElementById("cw-status-msg").textContent = "請先點擊「出擊此章節」開始戰鬥！";
+        function loadCityFromStorage() {
+          try {
+            const raw = localStorage.getItem('city_sim_pro_save_v1');
+            if (!raw) {
+              showToast('找不到先前的存檔紀錄', 'warning');
               return;
             }
-            if (cw.money >= u.cost) {
-              cw.money -= u.cost;
-              cw.cats.push({
-                name: u.name,
-                x: 90,
-                hp: Math.round(u.hp * mult),
-                atk: Math.round(u.atk * mult),
-                spd: u.spd
-              });
-            }
-          };
-          wrap.appendChild(btn);
-        });
-      }
+            const data = JSON.parse(raw);
+            state.week = data.week || 1;
+            state.funds = typeof data.funds === 'number' ? data.funds : 8500;
+            state.debt = data.debt || 0;
+            state.gridSize = data.gridSize || 16;
+            state.grid = data.grid || createEmptyGrid(state.gridSize);
+            state.taxRate = data.taxRate || 100;
+            state.policies = data.policies || { green: false, business: false, transit: false };
+            state.unlockedMilestones = data.unlockedMilestones || {};
 
-      function updateCatWarHUD() {
-        document.getElementById("cw-money-text").textContent = String(Math.floor(cw.money));
-        document.getElementById("cw-max-money-text").textContent = String(cw.maxMoney);
-        document.getElementById("cw-catfood-text").textContent = String(account.catwar.catFood || 0);
-        document.getElementById("cw-cannon-cd").textContent = cw.cannonCd <= 0 ? "就緒" : `${cw.cannonCd.toFixed(1)}s`;
-      }
+            document.getElementById('grid-size-slider').value = String(state.gridSize);
+            document.getElementById('grid-size-label').textContent = `${state.gridSize} × ${state.gridSize}`;
+            document.getElementById('tax-rate-slider').value = String(state.taxRate);
+            document.getElementById('tax-rate-label').textContent = `${state.taxRate}%`;
+            document.getElementById('policy-green').checked = !!state.policies.green;
+            document.getElementById('policy-business').checked = !!state.policies.business;
+            document.getElementById('policy-transit').checked = !!state.policies.transit;
 
-      function startCatWarStage() {
-        const chosen = parseInt(document.getElementById("cw-stage-select").value, 10) || 1;
-        if (chosen > account.catwar.unlockedStage) {
-          document.getElementById("cw-status-msg").textContent = "尚未通關前一章節，無法跳章出戰！";
-          return;
+            recalculateMetrics();
+            renderGrid();
+            renderMilestones();
+            if (threeManager.isOpen) threeManager.rebuildCityMeshes();
+            showToast('📂 已載入上次儲存的城市進度！', 'success');
+            addLog('📂 成功讀取城市存檔。', 'success');
+          } catch (e) {
+            showToast('讀檔發生錯誤', 'error');
+          }
         }
-        cw.active = true;
-        cw.stageNum = chosen;
-        cw.maxMoney = 250 + (account.catwar.walletLv - 1) * 100;
-        cw.money = 120;
-        cw.playerTowerHp = 1000;
-        cw.enemyTowerHp = 1000 + (chosen - 1) * 120;
-        cw.cannonCd = 0;
-        cw.spawnEnemyTimer = 0.8;
-        cw.cats = [];
-        cw.enemies = [];
-        document.getElementById("cw-status-msg").textContent = `出擊《貓喵大作戰》第 ${chosen} / ${CW_TOTAL_STAGES} 章！`;
-      }
 
-      function updateCatWar(dt) {
-        if (!cw.active) return;
-        cw.money = Math.min(cw.maxMoney, cw.money + (24 + account.catwar.walletLv * 6) * dt);
-        if (cw.cannonCd > 0) cw.cannonCd -= dt;
+        // ==========================================
+        // 10. Three.js 3D 城市穿梭飛行小遊戲引擎
+        // ==========================================
+        const threeManager = {
+          isOpen: false,
+          initialized: false,
+          scene: null,
+          camera: null,
+          renderer: null,
+          cityGroup: null,
+          ringsGroup: null,
+          craftGroup: null,
+          craftGlow: null,
+          rings: [],
+          keys: {},
+          touchControls: {},
+          score: 0,
+          combo: 1,
+          comboTimer: 0,
+          earnedFunds: 0,
+          isNight: true,
+          dirLight: null,
+          hemiLight: null,
+          craftPos: new THREE.Vector3(0, 10, 14),
+          craftVel: new THREE.Vector3(0, 0, 0),
+          yaw: 0,
+          pitch: -0.18,
+          isPointerDown: false,
+          lastPointer: { x: 0, y: 0 },
+          animFrameId: null,
+          lastTime: 0,
 
-        cw.spawnEnemyTimer -= dt;
-        if (cw.spawnEnemyTimer <= 0) {
-          cw.spawnEnemyTimer = Math.max(1.1, 2.6 - cw.stageNum * 0.02);
-          const scale = 1 + (cw.stageNum - 1) * 0.14;
-          cw.enemies.push({
-            x: 800,
-            hp: Math.round(140 * scale),
-            atk: Math.round(22 * scale),
-            spd: 24
+          init() {
+            if (this.initialized || typeof THREE === 'undefined') return;
+            const container = document.getElementById('game3d-canvas-container');
+            if (!container) return;
+
+            this.scene = new THREE.Scene();
+            this.scene.background = new THREE.Color(0x060b19);
+            this.scene.fog = new THREE.FogExp2(0x060b19, 0.011);
+
+            const w = container.clientWidth || window.innerWidth;
+            const h = container.clientHeight || window.innerHeight - 60;
+            this.camera = new THREE.PerspectiveCamera(60, w / h, 0.1, 400);
+
+            this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            this.renderer.setSize(w, h);
+            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            this.renderer.shadowMap.enabled = true;
+            this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.insertBefore(this.renderer.domElement, container.firstChild);
+
+            // 光源設定
+            this.hemiLight = new THREE.HemisphereLight(0x88b4ff, 0x1e293b, 0.9);
+            this.scene.add(this.hemiLight);
+
+            this.dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+            this.dirLight.position.set(35, 65, 30);
+            this.dirLight.castShadow = true;
+            this.dirLight.shadow.mapSize.width = 1024;
+            this.dirLight.shadow.mapSize.height = 1024;
+            this.scene.add(this.dirLight);
+
+            this.cityGroup = new THREE.Group();
+            this.ringsGroup = new THREE.Group();
+            this.scene.add(this.cityGroup);
+            this.scene.add(this.ringsGroup);
+
+            // 建立玩家飛行器模型
+            this.buildPlayerCraft();
+
+            // 綁定滑鼠 / 觸控鏡頭拖曳
+            const dom = this.renderer.domElement;
+            dom.addEventListener('pointerdown', (e) => {
+              this.isPointerDown = true;
+              this.lastPointer = { x: e.clientX, y: e.clientY };
+            });
+            window.addEventListener('pointerup', () => {
+              this.isPointerDown = false;
+            });
+            window.addEventListener('pointermove', (e) => {
+              if (!this.isOpen || !this.isPointerDown) return;
+              const dx = e.clientX - this.lastPointer.x;
+              const dy = e.clientY - this.lastPointer.y;
+              this.lastPointer = { x: e.clientX, y: e.clientY };
+              this.yaw -= dx * 0.0055;
+              this.pitch = Math.max(-0.85, Math.min(0.45, this.pitch - dy * 0.0045));
+            });
+
+            window.addEventListener('resize', () => this.onResize());
+            this.initialized = true;
+          },
+
+          buildPlayerCraft() {
+            this.craftGroup = new THREE.Group();
+
+            // 機身主體
+            const bodyGeo = new THREE.ConeGeometry(0.65, 2.2, 8);
+            bodyGeo.rotateX(Math.PI / 2);
+            const bodyMat = new THREE.MeshStandardMaterial({
+              color: 0x38bdf8,
+              metalness: 0.7,
+              roughness: 0.25,
+              emissive: 0x0284c7,
+              emissiveIntensity: 0.35,
+            });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            this.craftGroup.add(body);
+
+            // 雙側機翼
+            const wingGeo = new THREE.BoxGeometry(2.6, 0.1, 0.75);
+            const wingMat = new THREE.MeshStandardMaterial({
+              color: 0xa855f7,
+              metalness: 0.6,
+              roughness: 0.3,
+              emissive: 0x6b21a8,
+              emissiveIntensity: 0.3,
+            });
+            const wing = new THREE.Mesh(wingGeo, wingMat);
+            wing.position.set(0, 0, 0.25);
+            this.craftGroup.add(wing);
+
+            // 尾焰推進光球
+            const glowGeo = new THREE.SphereGeometry(0.32, 12, 12);
+            const glowMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+            this.craftGlow = new THREE.Mesh(glowGeo, glowMat);
+            this.craftGlow.position.set(0, 0, 1.15);
+            this.craftGroup.add(this.craftGlow);
+
+            this.scene.add(this.craftGroup);
+          },
+
+          rebuildCityMeshes() {
+            if (!this.initialized) return;
+            while (this.cityGroup.children.length > 0) {
+              this.cityGroup.remove(this.cityGroup.children[0]);
+            }
+
+            const size = state.gridSize;
+            const tileSpacing = 2.4;
+            const worldExtent = size * tileSpacing;
+
+            // 地面基座與網格線
+            const groundGeo = new THREE.PlaneGeometry(worldExtent + 16, worldExtent + 16);
+            groundGeo.rotateX(-Math.PI / 2);
+            const groundMat = new THREE.MeshStandardMaterial({
+              color: this.isNight ? 0x0b1324 : 0x1e293b,
+              roughness: 0.85,
+              metalness: 0.1,
+            });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.receiveShadow = true;
+            this.cityGroup.add(ground);
+
+            const gridHelper = new THREE.GridHelper(worldExtent, size, 0x334155, 0x1e293b);
+            gridHelper.position.y = 0.02;
+            this.cityGroup.add(gridHelper);
+
+            // 依照 2D 城市地圖生成立體建築
+            const offset = ((size - 1) * tileSpacing) / 2;
+            for (let r = 0; r < size; r++) {
+              for (let c = 0; c < size; c++) {
+                const cell = state.grid[r][c];
+                if (!cell) continue;
+                const tool = TOOLS[cell.toolId];
+                if (!tool) continue;
+
+                const x = c * tileSpacing - offset;
+                const z = r * tileSpacing - offset;
+                const h = (tool.height3d || 1.6) * (1 + (cell.level - 1) * 0.35);
+
+                const isRoad = tool.cat === 'transport' && (tool.id === 'road' || tool.id === 'avenue');
+                const width = isRoad ? tileSpacing * 0.96 : tileSpacing * 0.76;
+                const geo = new THREE.BoxGeometry(width, h, width);
+                const mat = new THREE.MeshStandardMaterial({
+                  color: new THREE.Color(tool.color || '#38bdf8'),
+                  roughness: 0.45,
+                  metalness: 0.25,
+                  emissive: new THREE.Color(tool.color || '#38bdf8'),
+                  emissiveIntensity: this.isNight && !isRoad ? 0.22 : 0.04,
+                });
+
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(x, h / 2, z);
+                mesh.castShadow = !isRoad;
+                mesh.receiveShadow = true;
+                this.cityGroup.add(mesh);
+
+                // 高樓頂部加裝航空警示燈塔
+                if (h >= 4.2) {
+                  const spireGeo = new THREE.CylinderGeometry(0.06, 0.12, 1.2, 6);
+                  const spireMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+                  const spire = new THREE.Mesh(spireGeo, spireMat);
+                  spire.position.set(x, h + 0.6, z);
+                  this.cityGroup.add(spire);
+                }
+              }
+            }
+
+            this.spawnEnergyRings(worldExtent);
+          },
+
+          spawnEnergyRings(extent) {
+            while (this.ringsGroup.children.length > 0) {
+              this.ringsGroup.remove(this.ringsGroup.children[0]);
+            }
+            this.rings = [];
+            const half = Math.max(14, extent * 0.45);
+            for (let i = 0; i < 12; i++) {
+              const torusGeo = new THREE.TorusGeometry(1.5, 0.16, 10, 24);
+              const torusMat = new THREE.MeshStandardMaterial({
+                color: 0xfbbf24,
+                emissive: 0xf59e0b,
+                emissiveIntensity: 0.85,
+                metalness: 0.6,
+                roughness: 0.2,
+              });
+              const ring = new THREE.Mesh(torusGeo, torusMat);
+              ring.position.set(
+                (Math.random() - 0.5) * 2 * half,
+                4 + Math.random() * 11,
+                (Math.random() - 0.5) * 2 * half
+              );
+              ring.rotation.y = Math.random() * Math.PI;
+              this.ringsGroup.add(ring);
+              this.rings.push(ring);
+            }
+            document.getElementById('hud-rings').textContent = String(this.rings.length);
+          },
+
+          resetPosition() {
+            const dist = Math.max(16, state.gridSize * 1.1);
+            this.craftPos.set(0, 10, dist);
+            this.craftVel.set(0, 0, 0);
+            this.yaw = 0;
+            this.pitch = -0.18;
+          },
+
+          toggleDayNight() {
+            this.isNight = !this.isNight;
+            if (!this.scene) return;
+            const skyColor = this.isNight ? 0x060b19 : 0x38bdf8;
+            this.scene.background = new THREE.Color(skyColor);
+            this.scene.fog = new THREE.FogExp2(skyColor, this.isNight ? 0.011 : 0.0065);
+            this.dirLight.intensity = this.isNight ? 1.1 : 1.65;
+            this.hemiLight.intensity = this.isNight ? 0.85 : 1.25;
+            this.rebuildCityMeshes();
+          },
+
+          open() {
+            this.init();
+            this.isOpen = true;
+            document.getElementById('game-3d-modal').classList.remove('hidden');
+            this.onResize();
+            this.rebuildCityMeshes();
+            this.resetPosition();
+            this.lastTime = performance.now();
+            this.loop(this.lastTime);
+          },
+
+          close() {
+            this.isOpen = false;
+            document.getElementById('game-3d-modal').classList.add('hidden');
+            if (this.animFrameId) {
+              cancelAnimationFrame(this.animFrameId);
+              this.animFrameId = null;
+            }
+            updateTopStatsUI();
+          },
+
+          onResize() {
+            if (!this.initialized) return;
+            const container = document.getElementById('game3d-canvas-container');
+            if (!container) return;
+            const w = container.clientWidth || window.innerWidth;
+            const h = container.clientHeight || window.innerHeight - 60;
+            this.camera.aspect = w / h;
+            this.camera.updateProjectionMatrix();
+            this.renderer.setSize(w, h);
+          },
+
+          loop(now) {
+            if (!this.isOpen) return;
+            this.animFrameId = requestAnimationFrame((t) => this.loop(t));
+            const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+            this.lastTime = now;
+
+            this.updatePhysics(dt);
+            this.renderer.render(this.scene, this.camera);
+          },
+
+          updatePhysics(dt) {
+            const k = this.keys;
+            const tc = this.touchControls;
+            const isBoost = k['KeyE'] || k['ShiftRight'] || tc.boost;
+            const accel = isBoost ? 46 : 26;
+
+            // 前進與側移方向向量（依據 yaw）
+            const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+            const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+
+            if (k['KeyW'] || k['ArrowUp'] || tc.forward) this.craftVel.addScaledVector(forward, accel * dt);
+            if (k['KeyS'] || k['ArrowDown'] || tc.backward) this.craftVel.addScaledVector(forward, -accel * 0.75 * dt);
+            if (k['KeyA'] || k['ArrowLeft'] || tc.left) {
+              this.yaw += 1.65 * dt;
+              this.craftVel.addScaledVector(right, -accel * 0.4 * dt);
+            }
+            if (k['KeyD'] || k['ArrowRight'] || tc.right) {
+              this.yaw -= 1.65 * dt;
+              this.craftVel.addScaledVector(right, accel * 0.4 * dt);
+            }
+            if (k['Space'] || tc.up) this.craftVel.y += 22 * dt;
+            if (k['ShiftLeft'] || k['KeyC'] || tc.down) this.craftVel.y -= 22 * dt;
+
+            // 空氣阻力與速度上限
+            this.craftVel.multiplyScalar(Math.pow(0.14, dt));
+            const maxSpeed = isBoost ? 34 : 20;
+            if (this.craftVel.length() > maxSpeed) {
+              this.craftVel.setLength(maxSpeed);
+            }
+
+            this.craftPos.addScaledVector(this.craftVel, dt);
+            const bound = Math.max(24, state.gridSize * 1.6);
+            this.craftPos.x = Math.max(-bound, Math.min(bound, this.craftPos.x));
+            this.craftPos.z = Math.max(-bound, Math.min(bound, this.craftPos.z));
+            this.craftPos.y = Math.max(1.5, Math.min(48, this.craftPos.y));
+
+            // 更新飛行器姿態與推進光效
+            this.craftGroup.position.copy(this.craftPos);
+            this.craftGroup.rotation.y = this.yaw;
+            this.craftGroup.rotation.z = (k['KeyA'] || k['ArrowLeft'] || tc.left ? 0.25 : 0) - (k['KeyD'] || k['ArrowRight'] || tc.right ? 0.25 : 0);
+            if (this.craftGlow) {
+              const pulse = isBoost ? 1.5 + Math.sin(performance.now() * 0.03) * 0.3 : 1.0;
+              this.craftGlow.scale.setScalar(pulse);
+            }
+
+            // 追蹤攝影機（平滑跟隨飛行器後方與上方）
+            const camOffset = new THREE.Vector3(
+              Math.sin(this.yaw) * 7.5,
+              3.2 - this.pitch * 4.5,
+              Math.cos(this.yaw) * 7.5
+            );
+            const desiredCam = this.craftPos.clone().add(camOffset);
+            this.camera.position.lerp(desiredCam, Math.min(1, dt * 8));
+            const lookTarget = this.craftPos.clone().addScaledVector(forward, 6);
+            this.camera.lookAt(lookTarget);
+
+            // 連擊計時衰減
+            if (this.combo > 1) {
+              this.comboTimer -= dt;
+              if (this.comboTimer <= 0) {
+                this.combo = 1;
+                document.getElementById('game3d-combo').textContent = 'x1';
+              }
+            }
+
+            // 能量環旋轉與碰撞蒐集判定
+            for (let i = this.rings.length - 1; i >= 0; i--) {
+              const ring = this.rings[i];
+              ring.rotation.y += 1.8 * dt;
+              ring.rotation.x = Math.sin(performance.now() * 0.002 + i) * 0.25;
+
+              if (this.craftPos.distanceTo(ring.position) < 2.35) {
+                this.ringsGroup.remove(ring);
+                this.rings.splice(i, 1);
+
+                const gainPoints = 100 * this.combo;
+                const gainFunds = 150 * this.combo;
+                this.score += gainPoints;
+                this.earnedFunds += gainFunds;
+                state.funds += gainFunds;
+                this.combo = Math.min(8, this.combo + 1);
+                this.comboTimer = 6.0;
+
+                document.getElementById('game3d-score').textContent = this.score.toLocaleString();
+                document.getElementById('game3d-combo').textContent = `x${this.combo}`;
+                document.getElementById('game3d-earned').textContent = this.earnedFunds.toLocaleString();
+                document.getElementById('hud-rings').textContent = String(this.rings.length);
+                updateTopStatsUI();
+
+                if (this.rings.length === 0) {
+                  showToast('🎉 全數能量環蒐集完成！已刷新新一輪高空能量環！', 'success');
+                  this.spawnEnergyRings(state.gridSize * 2.4);
+                }
+              }
+            }
+
+            // 更新遙測儀表
+            document.getElementById('hud-altitude').textContent = `${this.craftPos.y.toFixed(1)} m`;
+            document.getElementById('hud-speed').textContent = `${Math.round(this.craftVel.length() * 14)} km/h`;
+          },
+        };
+
+        // ==========================================
+        // 11. 事件綁定與啟動流程
+        // ==========================================
+        function bindEvents() {
+          // 速度控制
+          document.querySelectorAll('.speed-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.simSpeed = Number(btn.dataset.speed);
+              document.querySelectorAll('.speed-btn').forEach((b) => {
+                const active = Number(b.dataset.speed) === state.simSpeed;
+                b.className = `speed-btn px-2.5 py-1 rounded-lg text-xs transition ${
+                  active ? 'font-semibold bg-emerald-500/20 text-emerald-300' : 'font-medium text-slate-300'
+                }`;
+              });
+            });
+          });
+
+          document.getElementById('btn-step-week').addEventListener('click', advanceWeek);
+          document.getElementById('btn-save-city').addEventListener('click', saveCityToStorage);
+          document.getElementById('btn-load-city').addEventListener('click', loadCityFromStorage);
+
+          // 3D 模式開關與控制
+          document.getElementById('btn-toggle-3d').addEventListener('click', () => threeManager.open());
+          document.getElementById('btn-close-3d').addEventListener('click', () => threeManager.close());
+          document.getElementById('btn-3d-reset-pos').addEventListener('click', () => threeManager.resetPosition());
+          document.getElementById('btn-3d-daynight').addEventListener('click', () => threeManager.toggleDayNight());
+
+          // 鍵盤飛行控制
+          window.addEventListener('keydown', (e) => {
+            threeManager.keys[e.code] = true;
+            if (threeManager.isOpen && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+              e.preventDefault();
+            }
+          });
+          window.addEventListener('keyup', (e) => {
+            threeManager.keys[e.code] = false;
+          });
+
+          // 虛擬飛行按鈕（支援觸控與滑鼠按住）
+          document.querySelectorAll('.fly-pad-btn').forEach((btn) => {
+            const dir = btn.dataset.fly;
+            const setActive = (val) => {
+              threeManager.touchControls[dir] = val;
+            };
+            btn.addEventListener('pointerdown', (e) => {
+              e.preventDefault();
+              setActive(true);
+            });
+            btn.addEventListener('pointerup', () => setActive(false));
+            btn.addEventListener('pointerleave', () => setActive(false));
+            btn.addEventListener('pointercancel', () => setActive(false));
+          });
+
+          // 分類切換
+          document.querySelectorAll('.cat-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.activeCategory = btn.dataset.cat;
+              document.querySelectorAll('.cat-btn').forEach((b) => {
+                const active = b.dataset.cat === state.activeCategory;
+                b.className = `cat-btn px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
+                  active
+                    ? 'bg-sky-500/20 text-sky-300 border-sky-400/60'
+                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-700'
+                }`;
+              });
+              renderToolsList();
+            });
+          });
+
+          // 搜尋篩選
+          const searchInput = document.getElementById('tool-search');
+          const clearBtn = document.getElementById('btn-clear-search');
+          searchInput.addEventListener('input', () => {
+            state.searchQuery = searchInput.value;
+            clearBtn.classList.toggle('hidden', !state.searchQuery);
+            renderToolsList();
+          });
+          clearBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            state.searchQuery = '';
+            clearBtn.classList.add('hidden');
+            renderToolsList();
+          });
+
+          // 拆除模式
+          const bulldozeBtn = document.getElementById('btn-bulldoze');
+          bulldozeBtn.addEventListener('click', () => {
+            state.bulldozeMode = !state.bulldozeMode;
+            bulldozeBtn.className = state.bulldozeMode
+              ? 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-rose-500 text-white border border-rose-400 shadow-md transition'
+              : 'px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/40 hover:bg-rose-500/25 transition';
+            renderToolsList();
+          });
+
+          // 選取建設工具（事件委派）
+          document.getElementById('tools-list').addEventListener('click', (e) => {
+            const card = e.target.closest('[data-tool-id]');
+            if (!card) return;
+            state.selectedTool = card.dataset.toolId;
+            state.bulldozeMode = false;
+            bulldozeBtn.className =
+              'px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/40 hover:bg-rose-500/25 transition';
+            renderToolsList();
+          });
+
+          // 筆刷大小
+          document.querySelectorAll('.brush-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.brushSize = Number(btn.dataset.brush);
+              document.querySelectorAll('.brush-btn').forEach((b) => {
+                const active = Number(b.dataset.brush) === state.brushSize;
+                b.className = `brush-btn px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                  active
+                    ? 'bg-indigo-500/20 text-indigo-300 border-indigo-400/60'
+                    : 'bg-slate-900 text-slate-300 border-slate-700'
+                }`;
+              });
+            });
+          });
+
+          // 地圖視覺圖層
+          document.getElementById('map-layer-select').addEventListener('change', (e) => {
+            state.mapLayer = e.target.value;
+            renderGrid();
+          });
+
+          // 土地範圍滑桿與擴展按鈕
+          const gridSlider = document.getElementById('grid-size-slider');
+          gridSlider.addEventListener('input', (e) => {
+            resizeCityGrid(Number(e.target.value));
+          });
+          document.getElementById('btn-expand-land').addEventListener('click', () => {
+            if (state.gridSize >= 26) {
+              showToast('已達最大土地規劃上限（26×26）！', 'info');
+              return;
+            }
+            const expandCost = state.gridSize * 45;
+            if (state.funds < expandCost) {
+              showToast(`擴展土地需要 $${expandCost}！`, 'warning');
+              return;
+            }
+            state.funds -= expandCost;
+            const nextSize = Math.min(26, state.gridSize + 2);
+            resizeCityGrid(nextSize);
+            addLog(`🗺️ 斥資 $${expandCost} 將城市疆域擴展至 ${nextSize}×${nextSize}！`, 'success');
+            showToast(`🗺️ 土地範圍已擴展至 ${nextSize}×${nextSize}！`, 'success');
+          });
+
+          // 地圖網格點擊與拖曳鋪設
+          const cityGridEl = document.getElementById('city-grid');
+          cityGridEl.addEventListener('pointerdown', (e) => {
+            const tile = e.target.closest('[data-r]');
+            if (!tile) return;
+            state.isDraggingPaint = true;
+            const r = Number(tile.dataset.r);
+            const c = Number(tile.dataset.c);
+            state.selectedCell = { r, c };
+            applyBrushAt(r, c);
+          });
+          cityGridEl.addEventListener('pointerover', (e) => {
+            if (!state.isDraggingPaint) return;
+            const tile = e.target.closest('[data-r]');
+            if (!tile) return;
+            const r = Number(tile.dataset.r);
+            const c = Number(tile.dataset.c);
+            state.selectedCell = { r, c };
+            applyBrushAt(r, c);
+          });
+          window.addEventListener('pointerup', () => {
+            state.isDraggingPaint = false;
+          });
+
+          // 市政快捷行動
+          document.getElementById('btn-auto-develop').addEventListener('click', autoDevelopZone);
+          document.getElementById('btn-batch-upgrade').addEventListener('click', batchUpgradeBuildings);
+          document.getElementById('btn-green-campaign').addEventListener('click', () => {
+            if (state.funds < 600) {
+              showToast('資金不足 $600！', 'warning');
+              return;
+            }
+            state.funds -= 600;
+            let planted = 0;
+            for (let attempt = 0; attempt < 40 && planted < 4; attempt++) {
+              const r = Math.floor(Math.random() * state.gridSize);
+              const c = Math.floor(Math.random() * state.gridSize);
+              if (state.grid[r][c] === null) {
+                state.grid[r][c] = { toolId: 'park', level: 1 };
+                planted++;
+              }
+            }
+            addLog(`🌿 推動全城綠化淨化專案，新增 ${planted} 座公園！`, 'success');
+            showToast('🌿 全城綠化行動完成！', 'success');
+            recalculateMetrics();
+            renderGrid();
+            if (threeManager.isOpen) threeManager.rebuildCityMeshes();
+          });
+          document.getElementById('btn-festival').addEventListener('click', () => {
+            if (state.funds < 800) {
+              showToast('資金不足 $800！', 'warning');
+              return;
+            }
+            state.funds -= 800;
+            const bonus = 400 + state.metrics.builtCount * 22;
+            state.funds += bonus;
+            addLog(`🎉 舉辦盛大城市嘉年華！觀光與市集營收進帳 +$${bonus}`, 'success');
+            showToast(`🎉 嘉年華大獲成功！淨賺 +$${bonus - 800}`, 'success');
+            updateTopStatsUI();
+          });
+
+          // 稅率與政策
+          const taxSlider = document.getElementById('tax-rate-slider');
+          taxSlider.addEventListener('input', (e) => {
+            state.taxRate = Number(e.target.value);
+            document.getElementById('tax-rate-label').textContent = `${state.taxRate}%`;
+            recalculateMetrics();
+          });
+          document.getElementById('policy-green').addEventListener('change', (e) => {
+            state.policies.green = e.target.checked;
+            recalculateMetrics();
+          });
+          document.getElementById('policy-business').addEventListener('change', (e) => {
+            state.policies.business = e.target.checked;
+            recalculateMetrics();
+          });
+          document.getElementById('policy-transit').addEventListener('change', (e) => {
+            state.policies.transit = e.target.checked;
+            recalculateMetrics();
+          });
+
+          // 發行與償還公債
+          document.getElementById('btn-issue-bond').addEventListener('click', () => {
+            if (state.debt >= 30000) {
+              showToast('公債上限為 $30,000！', 'warning');
+              return;
+            }
+            state.debt += 5000;
+            state.funds += 5000;
+            addLog('💵 發行市政公債籌資 +$5,000（每週需支付 1.5% 利息）', 'warning');
+            showToast('💵 已發行 +$5,000 市政公債', 'info');
+            recalculateMetrics();
+          });
+          document.getElementById('btn-repay-bond').addEventListener('click', () => {
+            if (state.debt <= 0) {
+              showToast('目前沒有任何市政公債！', 'info');
+              return;
+            }
+            if (state.funds < 5000) {
+              showToast('資金不足 $5,000，無法償還公債！', 'warning');
+              return;
+            }
+            state.funds -= 5000;
+            state.debt = Math.max(0, state.debt - 5000);
+            addLog('✅ 提前償還 -$5,000 市政公債，減輕每週利息負擔！', 'success');
+            showToast('✅ 已償還 $5,000 公債！', 'success');
+            recalculateMetrics();
           });
         }
 
-        // 貓咪推進與攻擊
-        for (let i = cw.cats.length - 1; i >= 0; i--) {
-          const c = cw.cats[i];
-          const frontEnemy = cw.enemies.find(e => Math.abs(e.x - c.x) < 28);
-          if (frontEnemy) {
-            frontEnemy.hp -= c.atk * dt * 2.2;
-          } else if (c.x >= 775) {
-            cw.enemyTowerHp -= c.atk * dt * 2.0;
-          } else {
-            c.x += c.spd * dt;
+        // 自動模擬計時器
+        let tickAccumulator = 0;
+        setInterval(() => {
+          if (state.simSpeed <= 0) return;
+          tickAccumulator += state.simSpeed;
+          if (tickAccumulator >= 4) {
+            tickAccumulator = 0;
+            advanceWeek();
           }
-          if (c.hp <= 0) cw.cats.splice(i, 1);
+        }, 1000);
+
+        // 啟動應用程式
+        function initApp() {
+          seedStarterTown();
+          bindEvents();
+          recalculateMetrics();
+          renderToolsList();
+          renderGrid();
+          renderSelectedCell();
+          renderMilestones();
+          addLog('🏙️ 歡迎來到互動式城市模擬器！點擊上方「3D 城市飛行遊戲」可隨時駕機穿梭於你的城市上空。', 'success');
         }
 
-        // 敵人推進與攻擊
-        for (let j = cw.enemies.length - 1; j >= 0; j--) {
-          const e = cw.enemies[j];
-          if (e.hp <= 0) {
-            cw.enemies.splice(j, 1);
-            continue;
-          }
-          const frontCat = cw.cats.find(c => Math.abs(c.x - e.x) < 28);
-          if (frontCat) {
-            frontCat.hp -= e.atk * dt * 1.8;
-          } else if (e.x <= 115) {
-            cw.playerTowerHp -= e.atk * dt * 1.6;
-          } else {
-            e.x -= e.spd * dt;
-          }
-        }
-
-        if (cw.enemyTowerHp <= 0) {
-          cw.active = false;
-          account.catwar.catFood = (account.catwar.catFood || 0) + 25;
-          if (cw.stageNum === account.catwar.unlockedStage && account.catwar.unlockedStage < CW_TOTAL_STAGES) {
-            account.catwar.unlockedStage += 1;
-          }
-          saveAccount();
-          populateCatWarStages();
-          document.getElementById("cw-status-msg").textContent =
-            `第 ${cw.stageNum} 章勝利！獲得 +25 貓罐頭，已解鎖至第 ${account.catwar.unlockedStage} 章！`;
-        } else if (cw.playerTowerHp <= 0) {
-          cw.active = false;
-          document.getElementById("cw-status-msg").textContent = `第 ${cw.stageNum} 章失守，升級錢包或轉蛋後再戰！`;
-        }
-
-        updateCatWarHUD();
-      }
-
-      function drawKimoCat(ctx, x, y, flip, label) {
-        ctx.save();
-        ctx.translate(x, y);
-        if (flip) ctx.scale(-1, 1);
-        ctx.fillStyle = "#ffffff";
-        ctx.strokeStyle = "#0f172a";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 16, 13, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // 尖耳
-        ctx.beginPath();
-        ctx.moveTo(-10, -8);
-        ctx.lineTo(-14, -20);
-        ctx.lineTo(-3, -12);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(10, -8);
-        ctx.lineTo(14, -20);
-        ctx.lineTo(3, -12);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // 無厘頭豆豆眼
-        ctx.fillStyle = "#0f172a";
-        ctx.beginPath();
-        ctx.arc(-5, -1, 2.2, 0, Math.PI * 2);
-        ctx.arc(6, -1, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (label) {
-          ctx.font = "bold 10px 'Noto Sans TC'";
-          ctx.textAlign = "center";
-          ctx.fillText(label, 0, 25);
-        }
-        ctx.restore();
-      }
-
-      function renderCatWar() {
-        cwCtx.clearRect(0, 0, cwCanvas.width, cwCanvas.height);
-        cwCtx.fillStyle = "#f8fafc";
-        cwCtx.fillRect(0, 0, cwCanvas.width, cwCanvas.height);
-
-        // 地面
-        cwCtx.fillStyle = "#0f172a";
-        cwCtx.fillRect(0, 215, cwCanvas.width, 55);
-
-        // 玩家與敵方城堡
-        cwCtx.fillStyle = "#1e293b";
-        cwCtx.fillRect(35, 115, 48, 100);
-        cwCtx.fillStyle = "#450a0a";
-        cwCtx.fillRect(815, 115, 48, 100);
-
-        cwCtx.fillStyle = "#0f172a";
-        cwCtx.font = "bold 12px 'Noto Sans TC'";
-        cwCtx.fillText(`我方塔 ${Math.max(0, Math.ceil(cw.playerTowerHp))}`, 24, 105);
-        cwCtx.fillText(`敵塔 ${Math.max(0, Math.ceil(cw.enemyTowerHp))}`, 800, 105);
-
-        cw.cats.forEach(c => drawKimoCat(cwCtx, c.x, 198, false, c.name));
-        cw.enemies.forEach(e => drawKimoCat(cwCtx, e.x, 198, true, "敵喵"));
-      }
-
-      document.getElementById("btn-open-catwar").onclick = () => {
-        populateCatWarStages();
-        renderCatWarButtons();
-        updateCatWarHUD();
-        document.getElementById("modal-catwar").classList.remove("hidden");
-      };
-
-      document.getElementById("cw-start-stage-btn").onclick = startCatWarStage;
-      document.getElementById("cw-upgrade-wallet-btn").onclick = () => {
-        if ((account.catwar.catFood || 0) >= 20) {
-          account.catwar.catFood -= 20;
-          account.catwar.walletLv += 1;
-          cw.maxMoney = 250 + (account.catwar.walletLv - 1) * 100;
-          saveAccount();
-          updateCatWarHUD();
-        }
-      };
-      document.getElementById("cw-gacha-btn").onclick = () => {
-        if ((account.catwar.catFood || 0) >= 50) {
-          account.catwar.catFood -= 50;
-          account.catwar.gachaBoost += 1;
-          saveAccount();
-          renderCatWarButtons();
-          updateCatWarHUD();
-          document.getElementById("cw-status-msg").textContent = `貓咪轉蛋成功！全體貓咪加值等級 +1（現為 ${account.catwar.gachaBoost}）`;
-        }
-      };
-      document.getElementById("cw-cannon-btn").onclick = () => {
-        if (!cw.active || cw.cannonCd > 0) return;
-        cw.cannonCd = 6.0;
-        cw.enemies.forEach(e => {
-          e.x = Math.min(800, e.x + 110);
-          e.hp -= 85;
-        });
-      };
-
-      // =========================================================================
-      // 7. 主迴圈與初始化
-      // =========================================================================
-      let lastTime = performance.now();
-
-      function tick(now) {
-        const dt = Math.min(0.05, (now - lastTime) / 1000);
-        lastTime = now;
-
-        if (battle.active) {
-          if (battle.attackCd > 0) battle.attackCd -= dt;
-          if (battle.skillCd > 0) battle.skillCd -= dt;
-          if (battle.captureCd > 0) battle.captureCd -= dt;
-          battle.timeLeft = Math.max(0, battle.timeLeft - dt);
-
-          let moveForward = 0;
-          let moveRight = 0;
-          if (keysDown["KeyW"] || keysDown["ArrowUp"]) moveForward += 1;
-          if (keysDown["KeyS"] || keysDown["ArrowDown"]) moveForward -= 1;
-          if (keysDown["KeyD"] || keysDown["ArrowRight"]) moveRight += 1;
-          if (keysDown["KeyA"] || keysDown["ArrowLeft"]) moveRight -= 1;
-
-          // 左手搖桿：joyVec.x < 0 為向左，joyVec.y < 0 為向上/向前
-          moveRight += joyVec.x;
-          moveForward -= joyVec.y;
-
-          const mag = Math.hypot(moveRight, moveForward);
-          if (mag > 0.05) {
-            const nx = moveRight / Math.max(1, mag);
-            const nz = moveForward / Math.max(1, mag);
-            const sinY = Math.sin(battle.yaw);
-            const cosY = Math.cos(battle.yaw);
-
-            // 相機水平右向 (cosY, 0, -sinY) 與前向 (-sinY, 0, -cosY)
-            const worldDx = nx * cosY - nz * sinY;
-            const worldDz = -nx * sinY - nz * cosY;
-
-            battle.x = Math.max(-ARENA_RADIUS + 5, Math.min(ARENA_RADIUS - 5, battle.x + worldDx * battle.speed * dt));
-            battle.z = Math.max(-ARENA_RADIUS + 5, Math.min(ARENA_RADIUS - 5, battle.z + worldDz * battle.speed * dt));
-            battle.playerMesh.rotation.y = Math.atan2(worldDx, worldDz);
-          } else if (account.autoAim && battle.enemies.length > 0) {
-            const nearest = battle.enemies[0];
-            battle.playerMesh.rotation.y = Math.atan2(nearest.x - battle.x, nearest.z - battle.z);
-          }
-
-          // 跳躍與重力
-          const groundY = terrainHeightFn(battle.x, battle.z);
-          if (!battle.onGround || battle.vy !== 0) {
-            battle.y += battle.vy * dt;
-            battle.vy -= 28 * dt;
-            if (battle.y <= groundY) {
-              battle.y = groundY;
-              battle.vy = 0;
-              battle.onGround = true;
-            }
-          } else {
-            battle.y = groundY;
-          }
-          battle.playerMesh.position.set(battle.x, battle.y, battle.z);
-
-          // 難度提升怪物生成頻率
-          battle.spawnTimer -= dt;
-          if (battle.spawnTimer <= 0) {
-            battle.spawnTimer = Math.max(0.45, 2.2 - account.selectedDiff * 0.16);
-            spawnWildEnemy(battle.kills > 0 && battle.kills % 15 === 0);
-          }
-
-          // 敵人移動與接觸傷害
-          for (let i = battle.enemies.length - 1; i >= 0; i--) {
-            const e = battle.enemies[i];
-            const dx = battle.x - e.x;
-            const dz = battle.z - e.z;
-            const dist = Math.hypot(dx, dz) || 1;
-            e.x += (dx / dist) * e.spd * dt;
-            e.z += (dz / dist) * e.spd * dt;
-            e.mesh.position.set(e.x, terrainHeightFn(e.x, e.z), e.z);
-            e.mesh.rotation.y = Math.atan2(dx, dz);
-
-            if (dist < (e.isBoss ? 3.2 : 2.1)) {
-              battle.hp -= (e.isBoss ? 18 : 9) * dt;
-              if (battle.hp <= 0) {
-                returnToLobby();
-                break;
-              }
-            }
-          }
-
-          // 特效消散
-          for (let k = battle.effects.length - 1; k >= 0; k--) {
-            const fx = battle.effects[k];
-            fx.life -= dt;
-            const ratio = 1 - Math.max(0, fx.life / fx.maxLife);
-            const alpha = Math.max(0, fx.life / fx.maxLife);
-            fx.mesh.scale.setScalar(1 + ratio * 0.75);
-            fx.mesh.material.opacity = alpha;
-            if (fx.pillar) {
-              fx.pillar.scale.set(1 + ratio * 0.35, 1 - ratio * 0.4, 1 + ratio * 0.35);
-              fx.pillar.material.opacity = alpha * 0.38;
-            }
-            if (fx.life <= 0) {
-              entitiesGroup.remove(fx.mesh);
-              if (fx.pillar) entitiesGroup.remove(fx.pillar);
-              battle.effects.splice(k, 1);
-            }
-          }
-
-          // 相機跟隨
-          const camDist = 18;
-          const camHeight = 12;
-          const targetCamX = battle.x + Math.sin(battle.yaw) * camDist;
-          const targetCamZ = battle.z + Math.cos(battle.yaw) * camDist;
-          camera.position.lerp(new THREE.Vector3(targetCamX, battle.y + camHeight, targetCamZ), 0.14);
-          camera.lookAt(battle.x, battle.y + 1.4, battle.z);
-
-          updateBattleHUD();
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', initApp);
         } else {
-          if (lobbyShowcaseMesh) {
-            lobbyShowcaseMesh.rotation.y += dt * 0.7;
-          }
-          const t = now * 0.00035;
-          camera.position.set(Math.sin(t) * 14, 9.5, Math.cos(t) * 14);
-          camera.lookAt(0, 1.5, 0);
+          initApp();
         }
-
-        updateCatWar(dt);
-        renderCatWar();
-        renderer.render(scene, camera);
-        requestAnimationFrame(tick);
-      }
-
-      window.addEventListener("resize", () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-      });
-
-      updateTopHUD();
-      checkStarterSelection();
-      requestAnimationFrame(tick);
-    })();
-  </script>
-</body>
+      })();
+    </script>
+  </body>
 </html>
